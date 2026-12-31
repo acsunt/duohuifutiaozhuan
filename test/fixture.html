@@ -54,7 +54,7 @@
       async saveChat() { window.__calls.push({ fn: 'saveChat' }); },
     };
     window.SillyTavern = { getContext: () => ctx };
-    window.toastr = { info: (t) => window.__calls.push({ fn: 'toastr.info', t }), warning: (t) => window.__calls.push({ fn: 'toastr.warning', t }) };
+    window.toastr = { info: (t) => window.__calls.push({ fn: 'toastr.info', t }), warning: (t) => window.__calls.push({ fn: 'toastr.warning', t }), success: (t) => window.__calls.push({ fn: 'toastr.success', t }) };
 
     // ---- 依次加载套件模块与插件 ----
     // 模拟酒馆：只加载 manifest 指定的单个入口 index.js（套件已打包在内）

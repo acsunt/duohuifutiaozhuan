@@ -293,11 +293,11 @@
   --dhft-tab-active-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
   --dhft-badge-bg: rgba(255, 255, 255, 0.1);
   --dhft-badge-text: #b9b3c6;
-  --dhft-badge-active-bg: #fb7185;
-  --dhft-badge-active-text: #ffffff;
-  --dhft-active-bg: rgba(251, 113, 133, 0.14);
-  --dhft-active-border: rgba(251, 113, 133, 0.5);
-  --dhft-active-text: #ffe3e8;
+  --dhft-badge-active-bg: #a65a68;
+  --dhft-badge-active-text: #f6e4e7;
+  --dhft-active-bg: rgba(251, 113, 133, 0.07);
+  --dhft-active-border: rgba(251, 113, 133, 0.3);
+  --dhft-active-text: #dfb6bd;
   --dhft-jump-bg: #fb7185;
   --dhft-jump-hover: #f43f5e;
   --dhft-jump-text: #ffffff;
@@ -767,7 +767,7 @@
 .dhft-preview-box {
   position: relative;
   margin-top: 6px;
-  padding: 16px 12px 16px 24px;
+  padding: 16px 14px 16px 22px;
   border: 1px solid var(--dhft-card-border);
   border-radius: 18px;
   background: var(--dhft-card-bg);
@@ -812,7 +812,7 @@
   width: 100%;
   flex-shrink: 0;
   margin: 0 !important;
-  padding: 12px 8px 12px 14px !important;
+  padding: 12px 14px !important;
   box-sizing: border-box;
   border: 1px solid var(--dhft-card-border) !important;
   border-radius: 16px;
@@ -905,32 +905,35 @@
   overflow: visible;
 }
 
-/* 折叠 / 展开按钮：悬在卡片右下角的小三角按钮 */
+/* 折叠 / 展开按钮：放在正文下方右对齐的独立小行，不占用正文右侧空间，正文左右边距保持一致 */
 .dhft-panel .dhft-expand-btn {
-  position: absolute;
-  right: 5px;
-  bottom: 6px;
-  display: inline-flex;
+  position: static;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  gap: 4px;
+  width: auto;
+  height: 22px;
   min-width: 0 !important;
   min-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
+  margin: 6px 0 0 auto !important;
+  padding: 0 8px !important;
   box-sizing: border-box;
   border: 1px solid var(--dhft-card-border) !important;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--dhft-panel-solid) 82%, transparent) !important;
+  border-radius: 8px;
+  background: transparent !important;
   color: var(--dhft-muted) !important;
+  font-family: inherit;
   font-size: 11px;
+  font-weight: 500;
   line-height: 1;
+  letter-spacing: 0;
   text-transform: none;
   box-shadow: none !important;
   cursor: pointer;
   transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.15s;
 }
+.dhft-panel .dhft-expand-btn > span { pointer-events: none; }
 .dhft-panel .dhft-expand-btn[hidden] { display: none !important; }
 .dhft-panel .dhft-expand-btn:hover,
 .dhft-panel .dhft-expand-btn:focus-visible {
@@ -939,9 +942,6 @@
   background: var(--dhft-card-hover) !important;
 }
 .dhft-panel .dhft-expand-btn:active { transform: scale(0.92); }
-/* 只有出现展开按钮时才给正文右侧留出一点位置，避免最后一行被按钮压住 */
-.dhft-swipe-card.has-expand .dhft-swipe-text { padding-right: 24px; }
-.dhft-preview-box.has-expand .dhft-preview-text { padding-right: 30px; }
 
 /* ---------- 10. 底部栏 ---------- */
 .dhft-footer {

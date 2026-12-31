@@ -1032,9 +1032,17 @@
     if (em) {
       const accent = overColor(em, tint);
       vars['--dhft-tab-active-text'] = rgbString(accent);
-      vars['--dhft-active-border'] = rgbaString(accent, 0.55);
-      vars['--dhft-active-bg'] = rgbaString(accent, isLight ? 0.1 : 0.16);
-      vars['--dhft-active-text'] = rgbString(mixColor(accent, isLight ? BLACK : WHITE, 0.55));
+      if (isLight) {
+        vars['--dhft-active-border'] = rgbaString(accent, 0.55);
+        vars['--dhft-active-bg'] = rgbaString(accent, 0.1);
+        vars['--dhft-active-text'] = rgbString(mixColor(accent, BLACK, 0.55));
+      } else {
+        // 深色下选中项降低亮度：淡一点的底色/描边，文字混入中灰，避免刺眼
+        const MID_GRAY = { r: 165, g: 165, b: 170, a: 1 };
+        vars['--dhft-active-border'] = rgbaString(accent, 0.32);
+        vars['--dhft-active-bg'] = rgbaString(accent, 0.08);
+        vars['--dhft-active-text'] = rgbString(mixColor(accent, MID_GRAY, 0.35));
+      }
     }
     hosts.forEach((host) => Object.entries(vars).forEach(([name, value]) => host.style.setProperty(name, value)));
   }
@@ -1063,6 +1071,14 @@
     return html('div', { class: 'stk-header dhft-header' }, [
       html('h2', { class: 'dhft-title', text: '🦋 记忆跳转' }),
       html('div', { class: 'dhft-header-actions' }, [
+        html('button', {
+          class: 'stk-icon-button dhft-clear-cache-button',
+          type: 'button',
+          'data-action': 'clear-cache',
+          'aria-label': '清空本地缓存',
+          title: '清空本地缓存（主题、Tab、设置、悬浮球位置）',
+          onclick: () => clearLocalCache(),
+        }, [html('span', { class: 'fa-solid fa-broom', 'aria-hidden': 'true' })]),
         K.renderThemeMenu(theme, {
           open: themeMenuOpen,
           onToggle: () => { themeMenuOpen = !themeMenuOpen; render(); },
@@ -1132,7 +1148,10 @@
       },
       onkeydown: (event) => event.stopPropagation(),
       onpointerdown: (event) => event.stopPropagation(),
-    }, [html('i', { class: `fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`, 'aria-hidden': 'true' })]);
+    }, [
+      html('i', { class: `fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`, 'aria-hidden': 'true' }),
+      html('span', { class: 'dhft-expand-label', text: expanded ? '收起' : '展开全文' }),
+    ]);
   }
 
   function previewBoxNode(preview) {
@@ -1280,6 +1299,8 @@
         btn.title = expanded ? '收起' : '展开全文';
         const icon = btn.querySelector('i');
         if (icon) icon.className = `fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`;
+        const labelEl = btn.querySelector('.dhft-expand-label');
+        if (labelEl) labelEl.textContent = expanded ? '收起' : '展开全文';
       }
     });
     refreshClampState(list);
@@ -1403,8 +1424,54 @@
   }
 
   // ============================================================
+  // 清空本地缓存：删掉本插件写入 localStorage 的全部键并重置内存状态
+  // ============================================================
+  function clearLocalCache() {
+    let removed = 0;
+    try {
+      if (storage) {
+        const keys = [];
+        for (let i = 0; i < storage.length; i += 1) {
+          const key = storage.key(i);
+          if (key && key.startsWith(STORAGE_PREFIX)) keys.push(key);
+        }
+        keys.forEach((key) => { storage.removeItem(key); removed += 1; });
+      }
+    } catch { /* 存储不可用时只重置内存状态 */ }
+
+    settings = { ...DEFAULT_SETTINGS };
+    setActiveTab(DEFAULT_TAB, { persist: false });
+    inputNumber = '';
+    inputError = '';
+    expandedSwipes.clear();
+    numberPreviewExpanded = false;
+    themeMenuOpen = false;
+
+    // 悬浮球位置回到默认
+    ball?.destroy();
+    createBall();
+    renderSettings();
+    syncEntryPoints();
+    applyTheme();
+    if (overlay && !overlay.panel.hidden) render();
+    notify('success', removed ? `已清空本地缓存（${removed} 项），已恢复默认` : '本地缓存已是空的，已恢复默认');
+  }
+
+  // ============================================================
   // 入口：悬浮球 + 魔法棒（扩展列表），各自可开关
   // ============================================================
+  function createBall() {
+    ball = K.createFloatingBall({
+      id: BALL_ID,
+      label: DISPLAY_NAME,
+      icon: BALL_SVG,
+      storageKey: BALL_POS_KEY,
+      clickTolerance: 4,
+      onOpen: openPanel,
+    });
+    return ball;
+  }
+
   function syncEntryPoints() {
     if (!overlay) return;
     if (settings.floatingBallEnabled) {
@@ -1485,14 +1552,7 @@
     window.addEventListener('theme-updated', onThemeUpdated);
     listeners.push(() => window.removeEventListener('theme-updated', onThemeUpdated));
 
-    ball = K.createFloatingBall({
-      id: BALL_ID,
-      label: DISPLAY_NAME,
-      icon: BALL_SVG,
-      storageKey: BALL_POS_KEY,
-      clickTolerance: 4,
-      onOpen: openPanel,
-    });
+    createBall();
 
     wand = K.createWandEntry({
       id: 'dhft-wand-entry',

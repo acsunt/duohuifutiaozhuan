@@ -82,6 +82,46 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.waitForTimeout(150);
   check('预览页列出 4 条回复', await page.locator('.dhft-swipe-card').count() === 4);
   check('预览页高亮当前回复 (初始第 1 条)', await page.locator('.dhft-swipe-card.active').getAttribute('data-index') === '0');
+  // 右侧间距：正文左右边距一致，不留大空白（含带展开按钮的长卡片）
+  const gaps = await page.evaluate(() => {
+    const out = {};
+    for (const idx of [0, 1]) {
+      const card = document.querySelector(`.dhft-swipe-card[data-index="${idx}"]`);
+      const cr = card.getBoundingClientRect();
+      const text = card.querySelector('.dhft-swipe-text');
+      const tr = text.getBoundingClientRect();
+      const badge = card.querySelector('.dhft-swipe-badge').getBoundingClientRect();
+      out[idx] = { leftGap: badge.left - cr.left, textLeftGap: tr.left - cr.left, textRightGap: cr.right - tr.right, padRight: parseFloat(getComputedStyle(card).paddingRight) };
+    }
+    return out;
+  });
+  check('预览卡片左右边距对称且右间距很小 (<=16px)', [0, 1].every((i) => gaps[i].textRightGap <= 16 && Math.abs(gaps[i].textRightGap - gaps[i].textLeftGap) <= 2), JSON.stringify(gaps));
+  check('展开按钮位于正文下方而非占用正文右侧', await page.evaluate(() => {
+    const card = document.querySelector('.dhft-swipe-card[data-index="1"]');
+    const text = card.querySelector('.dhft-swipe-text').getBoundingClientRect();
+    const btn = card.querySelector('[data-expand]').getBoundingClientRect();
+    return getComputedStyle(card.querySelector('[data-expand]')).position === 'static' && btn.top >= text.bottom - 1 && btn.right <= card.getBoundingClientRect().right;
+  }));
+  // 深色模式下当前条目不过亮
+  const activeColorBefore = await page.locator('.dhft-swipe-text.active').evaluate((el) => getComputedStyle(el).color);
+  const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+  check('跟随酒馆(深色)当前条目文字为柔和混色（非高亮白）', activeColorBefore === 'rgb(140, 176, 225)' && lumOf(activeColorBefore) < 0.75, `${activeColorBefore} lum=${lumOf(activeColorBefore).toFixed(2)}`);
+  // 切到固定深色检查当前条目
+  await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
+  await page.locator('.dhft-header .stk-menu-item', { hasText: '深色' }).click();
+  await page.waitForTimeout(180);
+  const forcedDarkActive = await page.evaluate(() => {
+    const t = document.querySelector('.dhft-swipe-card.active .dhft-swipe-text');
+    const c = document.querySelector('.dhft-swipe-card.active');
+    return { color: getComputedStyle(t).color, bg: getComputedStyle(c).backgroundColor, border: getComputedStyle(c).borderTopColor };
+  });
+  check('固定深色：当前条目文字为柔和玫瑰色且不发亮', forcedDarkActive.color === 'rgb(223, 182, 189)' && lumOf(forcedDarkActive.color) < 0.8, `${JSON.stringify(forcedDarkActive)} lum=${lumOf(forcedDarkActive.color).toFixed(2)}`);
+  check('固定深色：当前条目底色/描边为淡玫瑰而非高亮', forcedDarkActive.bg === 'rgba(251, 113, 133, 0.07)' && forcedDarkActive.border === 'rgba(251, 113, 133, 0.3)', JSON.stringify(forcedDarkActive));
+  await page.screenshot({ path: path.join(__dirname, 'shot-preview-forced-dark-active.png') });
+  // 切回跟随酒馆继续后面的默认流程
+  await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
+  await page.locator('.dhft-header .stk-menu-item', { hasText: '跟随酒馆' }).click();
+  await page.waitForTimeout(150);
   // --- 预览行数 1~5 + 折叠/展开全文 ---
   const clampOf = (idx) => page.locator(`.dhft-swipe-card[data-index="${idx}"] .dhft-swipe-text`).evaluate((el) => getComputedStyle(el).webkitLineClamp || getComputedStyle(el).lineClamp);
   check('默认预览显示 2 行', (await clampOf(1)) === '2', await clampOf(1));
@@ -302,6 +342,47 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   check('Esc 关闭面板', await page.locator('#dhft-panel').isHidden());
+
+  // 15.5 清空缓存按钮
+  await page.locator('#dhft-floating-ball').click();
+  await page.waitForTimeout(250);
+  // 制造一些本地状态：预览 Tab、深色主题、4 行预览、魔法棒关闭
+  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
+  await page.locator('.dhft-header .stk-menu-item', { hasText: '深色' }).click();
+  await page.waitForTimeout(100);
+  await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption('4');
+  await page.waitForTimeout(100);
+  const headerOrder = await page.evaluate(() => {
+    const actions = document.querySelector('.dhft-header-actions');
+    const kids = [...actions.children];
+    const clearIdx = kids.findIndex((el) => el.matches('[data-action="clear-cache"]'));
+    const themeIdx = kids.findIndex((el) => el.matches('.stk-menu-wrap'));
+    const cr = actions.querySelector('[data-action="clear-cache"]').getBoundingClientRect();
+    const tr = actions.querySelector('.stk-menu-wrap').getBoundingClientRect();
+    return { clearIdx, themeIdx, left: cr.right <= tr.left + 1, btnText: actions.querySelector('[data-action="clear-cache"]').getAttribute('aria-label') };
+  });
+  check('顶栏有清空缓存按钮且位于主题按钮左侧', headerOrder.clearIdx >= 0 && headerOrder.clearIdx < headerOrder.themeIdx && headerOrder.left && headerOrder.btnText === '清空本地缓存', JSON.stringify(headerOrder));
+  const keysBefore = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('dhft.')));
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await page.locator('[data-action="clear-cache"]').click();
+  await page.waitForTimeout(250);
+  const cleared = await page.evaluate(() => ({
+    keys: Object.keys(localStorage).filter((k) => k.startsWith('dhft.')),
+    toast: window.__calls.find((c) => c.fn === 'toastr.success')?.t || '',
+    tab: document.querySelector('.dhft-tab-btn.active')?.getAttribute('data-tab'),
+    themeLight: document.getElementById('dhft-root').classList.contains('stk-theme-tavern'),
+    lines: document.querySelector('#dhft-settings select[data-setting="previewLines"]')?.value,
+    panelOpen: !document.getElementById('dhft-panel').hidden,
+    ballCount: document.querySelectorAll('#dhft-floating-ball').length,
+    wandCount: document.querySelectorAll('#extensionsMenu [data-dhft-wand-entry]').length,
+  }));
+  check('清空缓存：删除了本插件全部 localStorage 键', keysBefore.length >= 3 && cleared.keys.length === 0, `before=${keysBefore.join(',')} after=${cleared.keys.join(',')}`);
+  check('清空缓存：回到默认 Tab/主题/预览行数', cleared.tab === 'fast' && cleared.themeLight && cleared.lines === '2', JSON.stringify(cleared));
+  check('清空缓存：给出成功提示且面板、悬浮球、魔法棒仍在', cleared.toast.includes('已清空本地缓存') && cleared.panelOpen && cleared.ballCount === 1 && cleared.wandCount === 1, JSON.stringify(cleared));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
 
   // 16. 热重载不重复挂载
   await page.setViewportSize({ width: 1280, height: 860 });
