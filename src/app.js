@@ -12,6 +12,8 @@
   const STORAGE_PREFIX = 'dhft.';
   const THEME_KEY = `${STORAGE_PREFIX}theme`;
   const BALL_POS_KEY = `${STORAGE_PREFIX}ball-position`;
+  // 悬浮球默认位置：比贴底高一些，不挡底部输入区（拖拽后以用户位置为准）
+  const BALL_DEFAULT_POSITION = { right: 24, bottom: 150 };
   const SETTINGS_KEY = `${STORAGE_PREFIX}settings`;
 
   const PREVIEW_LINES_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -639,16 +641,6 @@
     refreshClampState(list);
   }
 
-  function renderFooter(data) {
-    const alive = (data?.swipes.length ?? 0) > 1;
-    return html('div', { class: 'dhft-footer' }, [
-      html('div', { class: 'dhft-pulse-ring' }, [
-        html('span', { class: `dhft-footer-dot${alive ? ' alive' : ''}` }),
-      ]),
-      html('span', { text: '全部扫描完成' }),
-    ]);
-  }
-
   function render() {
     if (!overlay) return;
     overlay.panel.style.setProperty('--dhft-preview-lines', String(normalizePreviewLines(settings.previewLines)));
@@ -660,7 +652,6 @@
       html('div', { class: 'dhft-deco-bar', 'aria-hidden': 'true' }),
       renderHeader(),
       content,
-      renderFooter(data),
     );
     const list = overlay.panel.querySelector('.dhft-tab-preview');
     if (list && scrollTop) list.scrollTop = Math.min(scrollTop, Math.max(0, list.scrollHeight - list.clientHeight));
@@ -832,6 +823,7 @@
       id: BALL_ID,
       label: DISPLAY_NAME,
       icon: BALL_SVG,
+      position: BALL_DEFAULT_POSITION,
       storageKey: BALL_POS_KEY,
       clickTolerance: 4,
       onOpen: openPanel,

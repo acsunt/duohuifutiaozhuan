@@ -56,6 +56,12 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   check('设置抽屉有两个开关', await page.locator('#dhft-settings input[type=checkbox]').count() === 2);
   check('主题为跟随酒馆（深色）', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-theme-tavern') && !el.classList.contains('stk-tavern-light')));
   check('面板初始隐藏', await page.locator('#dhft-panel').isHidden());
+  const ballPos = await page.evaluate(() => {
+    const r = document.getElementById('dhft-floating-ball').getBoundingClientRect();
+    return { bottomGap: window.innerHeight - r.bottom, rightGap: window.innerWidth - r.right, vh: window.innerHeight };
+  });
+  check('悬浮球默认位置不再贴底（距底部 >= 120px）', ballPos.bottomGap >= 120 && ballPos.rightGap >= 8 && ballPos.rightGap <= 60, JSON.stringify(ballPos));
+  check('页面无「全部扫描完成」底部栏', await page.locator('.dhft-footer').count() === 0 && !(await page.locator('body').textContent()).includes('全部扫描完成'));
   const ballSvg = await page.locator('#dhft-floating-ball svg').innerHTML();
   check('悬浮球使用分支样式 SVG（三个节点 + 分支连线）', (ballSvg.match(/<circle/g) || []).length === 3 && ballSvg.includes('<path') && !ballSvg.includes('<rect'), ballSvg);
 
@@ -115,6 +121,14 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   check('面板宽度已加宽 (>=620px)', box.width >= 620, `width=${box.width}`);
   check('面板垂直高度再次加高 (>=780px)', box.height >= 780, `height=${box.height}`);
   check('面板比原版 420px 加宽 50%+ 且左右留白明显减少', box.width >= 420 * 1.5 && box.x <= 320, `width=${box.width} left=${box.x}`);
+  const mainPanelBox = box;
+  check('主界面面板为固定高度（等于 860 与视口-16 的较小值）', Math.abs(box.height - Math.min(860, 860 - 16)) <= 1, `h=${box.height}`);
+  check('主界面无底部栏，列表占满剩余高度', await page.evaluate(() => {
+    if (document.querySelector('.dhft-footer')) return false;
+    const panel = document.getElementById('dhft-panel').getBoundingClientRect();
+    const list = document.querySelector('.dhft-tab-preview').getBoundingClientRect();
+    return panel.bottom - list.bottom <= 2 && list.height > 300;
+  }));
   await page.screenshot({ path: path.join(__dirname, 'shot-main-dark.png') });
 
   // ===== 3. 预览列表布局 =====
@@ -234,6 +248,13 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   let rs = await readerState();
   const expected = await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipes.map((t) => t.replace(/<[^>]*>/g, '').trim()));
   check('点击后进入全文查看（列表被整篇内容替换）', rs.open && !rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list }));
+  const readerBox = await page.locator('#dhft-panel').boundingBox();
+  check('进入全文查看后面板高度不变（与主界面一致）', Math.abs(readerBox.height - mainPanelBox.height) <= 0.5 && Math.abs(readerBox.y - mainPanelBox.y) <= 0.5, `main=${mainPanelBox.height}@${mainPanelBox.y} reader=${readerBox.height}@${readerBox.y}`);
+  check('阅读器内容区填满面板剩余高度（内部滚动）', await page.evaluate(() => {
+    const panel = document.getElementById('dhft-panel').getBoundingClientRect();
+    const scroll = document.querySelector('.dhft-reader-scroll').getBoundingClientRect();
+    return panel.bottom - scroll.bottom <= 2 && scroll.height > 400;
+  }));
   check('默认从当前回复开始：第 1 / 4 篇', rs.page === '第 1 / 4 篇' && rs.idx === '0' && rs.text === expected[0], `${rs.page} idx=${rs.idx}`);
   check('按钮顺序：第一篇 | 上一篇 | 第 x/N 篇 | 下一篇 | 最后一篇 | 跳转到这篇', JSON.stringify(rs.pagerOrder) === JSON.stringify(['reader-first', 'reader-prev', 'dhft-reader-page', 'reader-next', 'reader-last', 'reader-jump']), JSON.stringify(rs.pagerOrder));
   check('「跳转到这篇」位于「最后一篇」右侧（同一行）', rs.jumpInPager === true && rs.jumpAfterLast === true, JSON.stringify({ inPager: rs.jumpInPager, after: rs.jumpAfterLast }));
@@ -470,6 +491,13 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   });
   check('手机端面板不超出视口', mobile.panel.x >= 0 && mobile.panel.y >= 0 && mobile.panel.x + mobile.panel.w <= 390 && mobile.panel.y + mobile.panel.h <= 844, JSON.stringify(mobile.panel));
   check('手机端操作条不溢出且单行排列', !mobile.controlsOverflow && mobile.childrenInside && mobile.rows === 1 && mobile.inputW <= 70, JSON.stringify({ overflow: mobile.controlsOverflow, inside: mobile.childrenInside, rows: mobile.rows, inputW: mobile.inputW }));
+  const mobileMainH = mobile.panel.h;
+  await page.locator('[data-action="open-reader"]').click();
+  await page.waitForTimeout(200);
+  const mobileReaderH = (await page.locator('#dhft-panel').boundingBox()).height;
+  check('手机端进入全文查看后高度不变', Math.abs(mobileReaderH - mobileMainH) <= 0.5, `main=${mobileMainH} reader=${mobileReaderH}`);
+  await page.locator('[data-action="reader-back"]').click();
+  await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(__dirname, 'shot-mobile-main.png') });
 
   // ===== 18. Escape 关闭 =====

@@ -305,10 +305,6 @@
   --dhft-go-hover: #47415a;
   --dhft-go-text: #f4f1f8;
   --dhft-quote: rgba(253, 164, 175, 0.45);
-  --dhft-footer-bg: rgba(255, 255, 255, 0.03);
-  --dhft-footer-border: rgba(255, 255, 255, 0.08);
-  --dhft-dot-idle: #4b4658;
-  --dhft-dot-alive: #fb7185;
   --dhft-scrollbar: #4b4658;
   --dhft-backdrop: rgba(14, 11, 20, 0.55);
   --dhft-input-ring: 0 0 0 4px rgba(251, 113, 133, 0.18);
@@ -351,10 +347,6 @@
   --dhft-go-hover: #262230;
   --dhft-go-text: #ffffff;
   --dhft-quote: rgba(253, 164, 175, 0.55);
-  --dhft-footer-bg: rgba(255, 255, 255, 0.45);
-  --dhft-footer-border: rgba(251, 207, 215, 0.5);
-  --dhft-dot-idle: #d6d0de;
-  --dhft-dot-alive: #fb7185;
   --dhft-scrollbar: #cfc8d8;
   --dhft-backdrop: rgba(40, 30, 45, 0.32);
   --dhft-input-ring: 0 0 0 4px rgba(251, 113, 133, 0.14);
@@ -403,10 +395,6 @@
   --dhft-go-hover: #262230;
   --dhft-go-text: #ffffff;
   --dhft-quote: rgba(253, 164, 175, 0.55);
-  --dhft-footer-bg: rgba(255, 255, 255, 0.45);
-  --dhft-footer-border: rgba(251, 207, 215, 0.5);
-  --dhft-dot-idle: #d6d0de;
-  --dhft-dot-alive: #fb7185;
   --dhft-scrollbar: #cfc8d8;
   --dhft-backdrop: rgba(40, 30, 45, 0.32);
   --dhft-input-ring: 0 0 0 4px rgba(251, 113, 133, 0.14);
@@ -433,7 +421,9 @@
 /* ---------- 3. 主面板：加宽、加高，减少两侧留白 ---------- */
 .stk-root > .stk-panel.dhft-panel {
   width: min(640px, calc(100vw - 24px));
-  max-height: min(940px, calc(100dvh - 16px));
+  /* 固定高度：主界面与「全文查看」切换时面板高度保持不变，内容在内部滚动 */
+  height: min(860px, calc(100dvh - 16px));
+  max-height: none;
   padding: 0;
   border-radius: 28px;
   border: 1px solid var(--dhft-card-border);
@@ -697,13 +687,15 @@
 
 /* ---------- 6. 内容区通用 ---------- */
 .dhft-tab-content {
-  flex: 0 0 auto;
-  min-height: 700px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
 }
 .dhft-main {
-  display: flex;
-  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .dhft-hint-text {
   margin: 0;
@@ -717,7 +709,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: min(70vh, 660px);
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -913,6 +906,8 @@
 .dhft-reader {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .dhft-reader-bar {
   display: flex;
@@ -952,7 +947,8 @@
 .dhft-reader-scroll {
   margin-top: 14px;
   padding: 0 24px 20px;
-  max-height: min(70vh, 640px);
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -995,49 +991,6 @@
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
-}
-
-/* ---------- 10. 底部栏 ---------- */
-.dhft-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 13px 20px;
-  border-top: 1px solid var(--dhft-footer-border);
-  background: var(--dhft-footer-bg);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--dhft-faint) !important;
-}
-.dhft-pulse-ring {
-  position: relative;
-  display: flex;
-  width: 10px;
-  height: 10px;
-}
-.dhft-footer-dot {
-  position: relative;
-  display: inline-flex;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--dhft-dot-idle);
-}
-.dhft-footer-dot.alive { background: var(--dhft-dot-alive); }
-.dhft-footer-dot.alive::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--dhft-dot-alive);
-  animation: dhft-pulse 2s infinite;
-  z-index: -1;
-}
-@keyframes dhft-pulse {
-  0% { transform: scale(1); opacity: 0.8; }
-  100% { transform: scale(2.5); opacity: 0; }
 }
 
 /* ---------- 11. 设置抽屉（扩展列表） ---------- */
@@ -1095,11 +1048,11 @@
 @media (max-width: 600px) {
   .stk-root > .stk-panel.dhft-panel {
     width: calc(100vw - 12px);
-    max-height: min(calc(100dvh - 8px), 940px);
+    height: min(80dvh, 780px);
+    max-height: calc(100dvh - 8px);
     border-radius: 22px;
   }
   .dhft-panel .stk-header.dhft-header { padding: 22px 18px 12px; }
-  .dhft-tab-content { min-height: 66dvh; }
   .dhft-controls {
     margin: 0 12px;
     gap: 6px;
@@ -1115,13 +1068,10 @@
   .dhft-control-error { padding: 4px 16px 0; }
   .dhft-tab-preview {
     padding: 6px 10px 14px 12px;
-    max-height: min(78dvh, 720px);
   }
-  .dhft-reader { min-height: 0; }
   .dhft-reader-bar { padding: 12px 14px 0; }
   .dhft-reader-scroll {
     padding: 0 14px 14px;
-    max-height: calc(100dvh - 250px);
   }
   .dhft-panel .dhft-pill-btn { height: 32px; padding: 0 10px !important; font-size: 12px; }
   .dhft-panel .dhft-reader-arrow,
