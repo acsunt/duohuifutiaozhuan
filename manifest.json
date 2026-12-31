@@ -1,0 +1,9 @@
+{
+  "display_name": "多回复跳转",
+  "loading_order": 20,
+  "js": "index.js",
+  "css": "style.css",
+  "author": "辣白菜（原作者）",
+  "version": "1.0.0",
+  "minimum_client_version": "1.15.0"
+}
