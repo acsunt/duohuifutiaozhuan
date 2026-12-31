@@ -122,7 +122,16 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   check('面板垂直高度再次加高 (>=780px)', box.height >= 780, `height=${box.height}`);
   check('面板比原版 420px 加宽 50%+ 且左右留白明显减少', box.width >= 420 * 1.5 && box.x <= 320, `width=${box.width} left=${box.x}`);
   const mainPanelBox = box;
-  check('主界面面板为固定高度（等于 860 与视口-16 的较小值）', Math.abs(box.height - Math.min(860, 860 - 16)) <= 1, `h=${box.height}`);
+  check('主界面面板固定为 100% 屏高（铺满视口 860px）', Math.abs(box.height - 860) <= 1 && Math.abs(box.y) <= 1, `h=${box.height} y=${box.y}`);
+  const barSpacing = await page.evaluate(() => {
+    const headerEl = document.querySelector('.dhft-header');
+    const header = headerEl.getBoundingClientRect();
+    const headerPadBottom = parseFloat(getComputedStyle(headerEl).paddingBottom);
+    const controls = document.querySelector('.dhft-controls').getBoundingClientRect();
+    const card = document.querySelector('.dhft-swipe-card').getBoundingClientRect();
+    return { above: controls.top - (header.bottom - headerPadBottom), below: card.top - controls.bottom };
+  });
+  check('含「全文查看」的操作条上下间距已缩小（上 <=9px，下 <=16px）', barSpacing.above <= 9 && barSpacing.above >= 3 && barSpacing.below <= 16 && barSpacing.below >= 8, JSON.stringify(barSpacing));
   check('主界面无底部栏，列表占满剩余高度', await page.evaluate(() => {
     if (document.querySelector('.dhft-footer')) return false;
     const panel = document.getElementById('dhft-panel').getBoundingClientRect();
@@ -496,6 +505,7 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   await page.waitForTimeout(200);
   const mobileReaderH = (await page.locator('#dhft-panel').boundingBox()).height;
   check('手机端进入全文查看后高度不变', Math.abs(mobileReaderH - mobileMainH) <= 0.5, `main=${mobileMainH} reader=${mobileReaderH}`);
+  check('手机端面板高度为 100% 屏高（844px）', Math.abs(mobileMainH - 844) <= 1, `h=${mobileMainH}`);
   await page.locator('[data-action="reader-back"]').click();
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(__dirname, 'shot-mobile-main.png') });
