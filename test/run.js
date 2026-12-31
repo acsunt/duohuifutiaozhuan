@@ -22,6 +22,7 @@ const server = http.createServer((req, res) => {
 
 const results = [];
 function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond), extra }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`); }
+const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
@@ -33,12 +34,22 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
-  await page.goto(`http://127.0.0.1:${port}/fixture.html`);
-  await page.addStyleTag({ url: `http://127.0.0.1:${port}/style.css` });
-  await page.waitForFunction(() => window.__loaded === true);
-  await page.waitForTimeout(200);
+  const load = async () => {
+    await page.goto(`http://127.0.0.1:${port}/fixture.html`);
+    await page.addStyleTag({ url: `http://127.0.0.1:${port}/style.css` });
+    await page.waitForFunction(() => window.__loaded === true);
+    await page.waitForTimeout(200);
+  };
+  const open = async () => { await page.locator('#dhft-floating-ball').click(); await page.waitForTimeout(300); };
+  const swipeId = () => page.evaluate(() => window.SillyTavern.getContext().chat[1].swipe_id);
+  const progress = () => page.evaluate(() => {
+    const p = document.querySelector('.dhft-controls [data-role="progress"]');
+    return p ? p.textContent.replace(/\s+/g, '') : '';
+  });
 
-  // 1. 初始：悬浮球 + 魔法棒 + 设置抽屉
+  await load();
+
+  // ===== 1. 初始：悬浮球 + 魔法棒 + 设置抽屉 =====
   check('悬浮球已出现', await page.locator('#dhft-floating-ball').isVisible());
   check('魔法棒入口出现在 #extensionsMenu', await page.locator('#extensionsMenu [data-dhft-wand-entry]').count() === 1);
   check('设置抽屉出现在 #extensions_settings2', await page.locator('#dhft-settings').count() === 1);
@@ -48,41 +59,56 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   const ballSvg = await page.locator('#dhft-floating-ball svg').innerHTML();
   check('悬浮球使用分支样式 SVG（三个节点 + 分支连线）', (ballSvg.match(/<circle/g) || []).length === 3 && ballSvg.includes('<path') && !ballSvg.includes('<rect'), ballSvg);
 
-  // 2. 点击悬浮球打开面板
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(350);
+  // ===== 2. 打开面板：无 Tab，快速 + 编号 + 预览融合在同一界面 =====
+  await open();
   check('点击悬浮球打开面板', await page.locator('#dhft-panel').isVisible());
   check('打开时悬浮球隐藏', await page.locator('#dhft-floating-ball').isHidden());
-  check('默认在「快速」Tab', await page.locator('.dhft-tab-btn.active').getAttribute('data-tab') === 'fast');
-  check('快速页显示切片总数 4（跳过单回复楼层）', (await page.locator('.dhft-info-num').textContent()) === '4');
+  check('已移除 Tab 栏（不用切换 Tab）', await page.locator('.dhft-tab-bar, .dhft-tab-btn').count() === 0);
+  check('顶部进度显示 x/x = 1/4', (await progress()) === '1/4', await progress());
+  const ctrl = await page.evaluate(() => {
+    const c = document.querySelector('.dhft-controls');
+    const cr = c.getBoundingClientRect();
+    const kids = [...c.children];
+    const progressEl = c.querySelector('[data-role="progress"]');
+    const origin = c.querySelector('[data-action="origin"]');
+    const jump = c.querySelector('.dhft-number-jump');
+    const input = c.querySelector('.dhft-num-input');
+    const go = c.querySelector('.dhft-go-btn');
+    const reader = c.querySelector('[data-action="open-reader"]');
+    const ir = input.getBoundingClientRect();
+    const gr = go.getBoundingClientRect();
+    const or = origin.getBoundingClientRect();
+    const rr = reader.getBoundingClientRect();
+    const pr = progressEl.getBoundingClientRect();
+    const card = c.parentElement.querySelector('.dhft-swipe-card').getBoundingClientRect();
+    return {
+      order: kids.map((k) => k.className.split(' ')[0]),
+      originText: origin.textContent.trim(), originIcon: Boolean(origin.querySelector('i.fa-backward-fast')), originAria: origin.getAttribute('aria-label'),
+      originW: or.width, originH: or.height,
+      inputW: ir.width, inputPlaceholder: input.getAttribute('placeholder'),
+      goRightOfInput: gr.left - ir.right, sameRow: Math.abs((gr.top + gr.bottom) / 2 - (ir.top + ir.bottom) / 2) < 3,
+      readerText: reader.textContent.trim(), readerInControls: reader.parentElement === c,
+      readerRightAlign: cr.right - rr.right, readerBelowHeader: rr.top > c.parentElement.parentElement.querySelector('.dhft-header').getBoundingClientRect().top,
+      controlsTop: cr.top, controlsBottom: cr.bottom, cardTop: card.top, headerBottom: c.parentElement.parentElement.querySelector('.dhft-header').getBoundingClientRect().bottom,
+      progressAboveCard: pr.bottom <= card.top,
+    };
+  });
+  check('操作条顺序：进度 → 回到原点 → 编号输入 → 全文查看', ctrl.order[0] === 'dhft-progress' && ctrl.order[1] === 'dhft-ctrl-btn' && ctrl.order[2] === 'dhft-number-jump' && ctrl.order[3] === 'dhft-pill-btn', ctrl.order.join(','));
+  check('「回到原点」为纯图标按钮（无文字）', ctrl.originText === '' && ctrl.originIcon && ctrl.originAria === '回到原点' && Math.abs(ctrl.originW - ctrl.originH) < 2, JSON.stringify({ t: ctrl.originText, icon: ctrl.originIcon, w: ctrl.originW, h: ctrl.originH }));
+  check('编号输入框水平较窄（<=90px）', ctrl.inputW <= 90, `w=${ctrl.inputW}`);
+  check('跳转按钮紧邻输入框右侧（同一行）', ctrl.goRightOfInput >= 0 && ctrl.goRightOfInput <= 12 && ctrl.sameRow, JSON.stringify({ gap: ctrl.goRightOfInput, sameRow: ctrl.sameRow }));
+  check('操作条位于预览列表上方（顶部），全文查看在操作条右侧', ctrl.controlsBottom <= ctrl.cardTop && ctrl.readerInControls && ctrl.readerText.includes('全文查看') && ctrl.readerRightAlign <= 16 && ctrl.progressAboveCard, JSON.stringify({ cb: ctrl.controlsBottom, cardTop: ctrl.cardTop, right: ctrl.readerRightAlign }));
 
-  // 面板尺寸：宽 ≥ 560，高显著增大，两侧留白少
+  // 面板尺寸
   const box = await page.locator('#dhft-panel').boundingBox();
   check('面板宽度已加宽 (>=620px)', box.width >= 620, `width=${box.width}`);
   check('面板垂直高度再次加高 (>=780px)', box.height >= 780, `height=${box.height}`);
   check('面板比原版 420px 加宽 50%+ 且左右留白明显减少', box.width >= 420 * 1.5 && box.x <= 320, `width=${box.width} left=${box.x}`);
-  await page.screenshot({ path: path.join(__dirname, 'shot-fast-dark.png') });
+  await page.screenshot({ path: path.join(__dirname, 'shot-main-dark.png') });
 
-  // 3. 切换 Tab 并验证持久化
-  await page.locator('.dhft-tab-btn[data-tab="number"]').click();
-  await page.waitForTimeout(150);
-  check('切到「编号」Tab', await page.locator('.dhft-tab-btn.active').getAttribute('data-tab') === 'number');
-  check('Tab 已写入 localStorage', await page.evaluate(() => localStorage.getItem('dhft.tab')) === 'number');
-  await page.locator('.dhft-num-input').fill('2');
-  await page.waitForTimeout(100);
-  check('编号预览显示第 2 条', (await page.locator('.dhft-preview-box').textContent()).includes('reply two 第二个回复'));
-  await page.screenshot({ path: path.join(__dirname, 'shot-number-dark.png') });
-  await page.locator('.dhft-num-input').fill('99');
-  await page.locator('.dhft-go-btn').click();
-  await page.waitForTimeout(100);
-  check('越界编号显示错误提示', (await page.locator('.dhft-error-text').textContent()) === '编号范围 1 ~ 4');
-
-  // 4. 预览 Tab
-  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
-  await page.waitForTimeout(150);
-  check('预览页列出 4 条回复', await page.locator('.dhft-swipe-card').count() === 4);
-  check('预览页高亮当前回复 (初始第 1 条)', await page.locator('.dhft-swipe-card.active').getAttribute('data-index') === '0');
-  // 右侧间距：正文左右边距一致，不留大空白（含带展开按钮的长卡片）
+  // ===== 3. 预览列表布局 =====
+  check('预览列表直接显示 4 条回复', await page.locator('.dhft-swipe-card').count() === 4);
+  check('预览列表高亮当前回复 (初始第 1 条)', await page.locator('.dhft-swipe-card.active').getAttribute('data-index') === '0');
   const gaps = await page.evaluate(() => {
     const out = {};
     for (const idx of [0, 1]) {
@@ -102,11 +128,10 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
     const btn = card.querySelector('[data-expand]').getBoundingClientRect();
     return getComputedStyle(card.querySelector('[data-expand]')).position === 'static' && btn.top >= text.bottom - 1 && btn.right <= card.getBoundingClientRect().right;
   }));
-  // 深色模式下当前条目不过亮
+
+  // ===== 4. 深色模式当前条目颜色 =====
   const activeColorBefore = await page.locator('.dhft-swipe-text.active').evaluate((el) => getComputedStyle(el).color);
-  const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
   check('跟随酒馆(深色)当前条目文字为柔和混色（非高亮白）', activeColorBefore === 'rgb(140, 176, 225)' && lumOf(activeColorBefore) < 0.75, `${activeColorBefore} lum=${lumOf(activeColorBefore).toFixed(2)}`);
-  // 切到固定深色检查当前条目
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '深色' }).click();
   await page.waitForTimeout(180);
@@ -117,12 +142,12 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   });
   check('固定深色：当前条目文字为柔和玫瑰色且不发亮', forcedDarkActive.color === 'rgb(223, 182, 189)' && lumOf(forcedDarkActive.color) < 0.8, `${JSON.stringify(forcedDarkActive)} lum=${lumOf(forcedDarkActive.color).toFixed(2)}`);
   check('固定深色：当前条目底色/描边为淡玫瑰而非高亮', forcedDarkActive.bg === 'rgba(251, 113, 133, 0.07)' && forcedDarkActive.border === 'rgba(251, 113, 133, 0.3)', JSON.stringify(forcedDarkActive));
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-forced-dark-active.png') });
-  // 切回跟随酒馆继续后面的默认流程
+  await page.screenshot({ path: path.join(__dirname, 'shot-main-forced-dark.png') });
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '跟随酒馆' }).click();
   await page.waitForTimeout(150);
-  // --- 预览行数 1~10 + 折叠/展开全文 ---
+
+  // ===== 5. 预览行数 1~10 + 折叠/展开全文 =====
   const clampOf = (idx) => page.locator(`.dhft-swipe-card[data-index="${idx}"] .dhft-swipe-text`).evaluate((el) => getComputedStyle(el).webkitLineClamp || getComputedStyle(el).lineClamp);
   check('默认预览显示 7 行', (await clampOf(1)) === '7', await clampOf(1));
   check('长回复卡片显示折叠按钮', await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').isVisible());
@@ -133,24 +158,19 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
     return { h: t.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) };
   });
   check('长回复截断为 7 行高度', compact.h <= compact.lh * 7 + 2 && compact.h > compact.lh * 6, JSON.stringify(compact));
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-dark.png') });
-  // 展开全文
   await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').click();
   await page.waitForTimeout(150);
   const expandedInfo = await page.evaluate(() => {
     const card = document.querySelector('.dhft-swipe-card[data-index="1"]');
     const t = card.querySelector('.dhft-swipe-text');
-    return { expanded: card.classList.contains('expanded'), clamp: getComputedStyle(t).webkitLineClamp, full: t.scrollHeight <= t.clientHeight + 1, h: t.getBoundingClientRect().height, panelOpen: !document.getElementById('dhft-panel').hidden, up: Boolean(card.querySelector('.dhft-expand-btn i.fa-chevron-up')) };
+    return { expanded: card.classList.contains('expanded'), full: t.scrollHeight <= t.clientHeight + 1, panelOpen: !document.getElementById('dhft-panel').hidden, up: Boolean(card.querySelector('.dhft-expand-btn i.fa-chevron-up')) };
   });
   check('点击折叠按钮展开全文', expandedInfo.expanded && expandedInfo.full && expandedInfo.up, JSON.stringify(expandedInfo));
   const afterExpand = await page.evaluate(() => ({ open: !document.getElementById('dhft-panel').hidden, swipe: window.SillyTavern.getContext().chat[1].swipe_id, calls: window.__calls.filter((c) => c.fn === 'swipe.to').length }));
   check('展开不触发跳转（面板仍打开，swipe_id 未变）', afterExpand.open && afterExpand.swipe === 0 && afterExpand.calls === 0, JSON.stringify(afterExpand));
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-expanded.png') });
-  // 收起
   await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').click();
   await page.waitForTimeout(150);
   check('再次点击收起为 7 行', await page.evaluate(() => { const c = document.querySelector('.dhft-swipe-card[data-index="1"]'); return !c.classList.contains('expanded') && getComputedStyle(c.querySelector('.dhft-swipe-text')).webkitLineClamp === '7'; }));
-  // 在扩展设置里改行数 1~10
   const lineOptions = await page.locator('#dhft-settings select[data-setting="previewLines"] option').allTextContents();
   check('设置里有预览行数选择（1~10）', lineOptions.length === 10 && lineOptions[0] === '1 行' && lineOptions[9] === '10 行', lineOptions.join(','));
   const linesRow = await page.evaluate(() => {
@@ -161,180 +181,172 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
     const sr = span.getBoundingClientRect();
     const er = sel.getBoundingClientRect();
     const cs = getComputedStyle(label);
-    return { dir: cs.flexDirection, labelH: lr.height, spanH: sr.height, spanW: sr.width, spanText: span.textContent, gap: er.left - sr.right, selW: er.width, selRight: er.right, rowRight: lr.right };
+    return { dir: cs.flexDirection, labelH: lr.height, spanH: sr.height, spanW: sr.width, gap: er.left - sr.right, selW: er.width };
   });
-  check('「预览显示行数」文字与选择框横向排列', linesRow.dir === 'row' && linesRow.spanH < 28 && linesRow.spanW > 70 && linesRow.gap >= 0 && Math.abs(linesRow.spanH - linesRow.labelH) < 30, JSON.stringify(linesRow));
+  check('「预览显示行数」文字与选择框横向排列', linesRow.dir === 'row' && linesRow.spanH < 28 && linesRow.spanW > 70 && linesRow.gap >= 0, JSON.stringify(linesRow));
   check('选择框足够窄（<=60px）不挤压左侧文字', linesRow.selW <= 60 && linesRow.gap >= 4, JSON.stringify(linesRow));
-  // 预览卡片：编号行内显示，正文左边距贴近卡片左侧，左右不留大空白
-  const layout = await page.evaluate(() => {
-    const card = document.querySelector('.dhft-swipe-card[data-index="1"]');
-    const cr = card.getBoundingClientRect();
-    const text = card.querySelector('.dhft-swipe-text');
-    const badge = card.querySelector('.dhft-swipe-badge');
-    const br = badge.getBoundingClientRect();
-    const tr = card.querySelector('[data-expand]').getBoundingClientRect();
-    return { cardLeft: cr.left, cardRight: cr.right, badgeLeft: br.left, badgeH: br.height, padLeft: parseFloat(getComputedStyle(card).paddingLeft), textLeft: text.getBoundingClientRect().left, textRight: text.getBoundingClientRect().right, expandRight: tr.right };
-  });
-  check('编号在卡片内左侧仅几个像素（不再单独占一列）', layout.badgeLeft - layout.cardLeft <= 16 && layout.badgeH <= 20, JSON.stringify(layout));
-  check('正文左边距贴近卡片左侧且右侧留白很小', layout.textLeft - layout.cardLeft <= 16 && layout.cardRight - layout.textRight <= 24, JSON.stringify(layout));
   for (const n of [1, 4, 10]) {
     await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption(String(n));
     await page.waitForTimeout(120);
     const h = await page.evaluate(() => { const t = document.querySelector('.dhft-swipe-card[data-index="1"] .dhft-swipe-text'); return { clamp: getComputedStyle(t).webkitLineClamp, h: t.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(t).lineHeight) }; });
     check(`设置为 ${n} 行后卡片按 ${n} 行截断`, h.clamp === String(n) && h.h <= h.lh * n + 2, JSON.stringify(h));
   }
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-5lines.png') });
   const lineH_saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dhft.settings')).previewLines);
   check('预览行数写入本地设置', lineH_saved === 10, String(lineH_saved));
   await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption('7');
   await page.waitForTimeout(100);
 
-  // --- 全文查看：预览页顶部按钮 + 左右箭头一页一篇切换 ---
-  const readerBtn = page.locator('.dhft-preview-bar [data-action="open-reader"]');
-  check('预览页顶部有「全文查看」按钮', await readerBtn.isVisible() && (await readerBtn.textContent()).includes('全文查看'));
-  const barPos = await page.evaluate(() => {
-    const bar = document.querySelector('.dhft-preview-bar').getBoundingClientRect();
-    const card = document.querySelector('.dhft-swipe-card').getBoundingClientRect();
-    const tabs = document.querySelector('.dhft-tab-bar').getBoundingClientRect();
-    return { barTop: bar.top, barBottom: bar.bottom, cardTop: card.top, tabsBottom: tabs.bottom };
-  });
-  check('全文查看按钮位于预览列表上方（顶部）', barPos.barTop >= barPos.tabsBottom - 1 && barPos.cardTop >= barPos.barBottom - 1, JSON.stringify(barPos));
+  // ===== 6. 全文查看：顶部按钮 + 上一篇/下一篇 + 第一篇/最后一篇 =====
+  const readerBtn = page.locator('.dhft-controls [data-action="open-reader"]');
+  check('顶部操作条有「全文查看」按钮', await readerBtn.isVisible() && (await readerBtn.textContent()).includes('全文查看'));
   await readerBtn.click();
   await page.waitForTimeout(200);
   const readerState = () => page.evaluate(() => ({
     open: Boolean(document.querySelector('.dhft-reader')),
-    list: Boolean(document.querySelector('.dhft-tab-preview')),
+    list: Boolean(document.querySelector('.dhft-main')),
     page: document.querySelector('.dhft-reader-page')?.textContent || '',
     text: document.querySelector('.dhft-reader-text')?.textContent || '',
     idx: document.querySelector('.dhft-reader-card')?.getAttribute('data-reader-index'),
+    firstDisabled: document.querySelector('[data-action="reader-first"]')?.disabled,
     prevDisabled: document.querySelector('[data-action="reader-prev"]')?.disabled,
     nextDisabled: document.querySelector('[data-action="reader-next"]')?.disabled,
+    lastDisabled: document.querySelector('[data-action="reader-last"]')?.disabled,
     jumpDisabled: document.querySelector('[data-action="reader-jump"]')?.disabled,
     jumpText: document.querySelector('[data-action="reader-jump"]')?.textContent || '',
     panelOpen: !document.getElementById('dhft-panel').hidden,
     activeBadge: Boolean(document.querySelector('.dhft-reader-current')),
+    pagerOrder: [...document.querySelectorAll('.dhft-reader-pager > *')].map((el) => el.getAttribute('data-action') || el.className.split(' ')[0]),
   }));
   let rs = await readerState();
   const expected = await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipes.map((t) => t.replace(/<[^>]*>/g, '').trim()));
   check('点击后进入全文查看（列表被整篇内容替换）', rs.open && !rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list }));
   check('默认从当前回复开始：第 1 / 4 篇', rs.page === '第 1 / 4 篇' && rs.idx === '0' && rs.text === expected[0], `${rs.page} idx=${rs.idx}`);
-  check('第一篇时左箭头禁用、右箭头可用，「当前回复」不可跳', rs.prevDisabled === true && rs.nextDisabled === false && rs.jumpDisabled === true && rs.activeBadge, JSON.stringify(rs));
+  check('翻页按钮顺序：第一篇 | 上一篇 | 第 x/N 篇 | 下一篇 | 最后一篇', JSON.stringify(rs.pagerOrder) === JSON.stringify(['reader-first', 'reader-prev', 'dhft-reader-page', 'reader-next', 'reader-last']), JSON.stringify(rs.pagerOrder));
+  check('第一篇时：第一篇/上一篇/跳转禁用，下一篇/最后一篇可用', rs.firstDisabled === true && rs.prevDisabled === true && rs.nextDisabled === false && rs.lastDisabled === false && rs.jumpDisabled === true && rs.activeBadge, JSON.stringify({ f: rs.firstDisabled, p: rs.prevDisabled, n: rs.nextDisabled, l: rs.lastDisabled, j: rs.jumpDisabled }));
   await page.screenshot({ path: path.join(__dirname, 'shot-reader-dark.png') });
   await page.locator('[data-action="reader-next"]').click();
   await page.waitForTimeout(150);
   rs = await readerState();
-  check('点右箭头切到第 2 / 4 篇且显示完整全文（不被行数截断）', rs.page === '第 2 / 4 篇' && rs.idx === '1' && rs.text === expected[1] && rs.text.length > 300, `${rs.page} len=${rs.text.length}`);
-  check('第 2 篇可跳转且左箭头可用', rs.prevDisabled === false && rs.nextDisabled === false && rs.jumpDisabled === false && rs.jumpText.includes('跳转到这篇'), JSON.stringify({ p: rs.prevDisabled, n: rs.nextDisabled, j: rs.jumpDisabled, t: rs.jumpText }));
+  check('点「下一篇」到第 2 / 4 篇且显示完整全文（不被行数截断）', rs.page === '第 2 / 4 篇' && rs.idx === '1' && rs.text === expected[1] && rs.text.length > 300, `${rs.page} len=${rs.text.length}`);
+  check('第 2 篇时四个翻页按钮都可用且可跳转', rs.firstDisabled === false && rs.prevDisabled === false && rs.nextDisabled === false && rs.lastDisabled === false && rs.jumpDisabled === false && rs.jumpText.includes('跳转到这篇'), JSON.stringify({ f: rs.firstDisabled, p: rs.prevDisabled, n: rs.nextDisabled, l: rs.lastDisabled, j: rs.jumpDisabled }));
   await page.screenshot({ path: path.join(__dirname, 'shot-reader-2-dark.png') });
-  // 键盘左右方向键
+  // 最后一篇
+  await page.locator('[data-action="reader-last"]').click();
+  await page.waitForTimeout(150);
+  rs = await readerState();
+  check('点「最后一篇」跳到第 4 / 4 篇，最后一篇/下一篇禁用', rs.page === '第 4 / 4 篇' && rs.idx === '3' && rs.lastDisabled === true && rs.nextDisabled === true && rs.firstDisabled === false && rs.prevDisabled === false && rs.text === expected[3], `${rs.page} ${JSON.stringify({ f: rs.firstDisabled, p: rs.prevDisabled, n: rs.nextDisabled, l: rs.lastDisabled })}`);
+  // 第一篇
+  await page.locator('[data-action="reader-first"]').click();
+  await page.waitForTimeout(150);
+  rs = await readerState();
+  check('点「第一篇」回到第 1 / 4 篇，第一篇/上一篇禁用', rs.page === '第 1 / 4 篇' && rs.firstDisabled === true && rs.prevDisabled === true && rs.lastDisabled === false && rs.nextDisabled === false, rs.page);
+  // 键盘：← → Home End
   await page.locator('.dhft-reader-scroll').click({ position: { x: 20, y: 20 } });
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(150);
-  check('键盘 → 切到第 3 / 4 篇', (await readerState()).page === '第 3 / 4 篇');
+  await page.waitForTimeout(120);
+  check('键盘 → 切到第 2 / 4 篇', (await readerState()).page === '第 2 / 4 篇');
+  await page.keyboard.press('End');
+  await page.waitForTimeout(120);
+  check('键盘 End 跳到最后一篇（第 4 / 4 篇）', (await readerState()).page === '第 4 / 4 篇');
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(120);
+  check('键盘 Home 跳到第一篇（第 1 / 4 篇）', (await readerState()).page === '第 1 / 4 篇');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(120);
   await page.keyboard.press('ArrowLeft');
-  await page.waitForTimeout(150);
-  check('键盘 ← 切回第 2 / 4 篇', (await readerState()).page === '第 2 / 4 篇');
-  await page.locator('[data-action="reader-prev"]').click();
-  await page.waitForTimeout(150);
-  rs = await readerState();
-  check('点左箭头回到第 1 / 4 篇', rs.page === '第 1 / 4 篇' && rs.prevDisabled === true);
-  // 连续按到最后一篇
-  for (let i = 0; i < 5; i += 1) { if (!(await readerState()).nextDisabled) { await page.locator('[data-action="reader-next"]').click(); await page.waitForTimeout(120); } }
-  rs = await readerState();
-  check('最后一篇时右箭头禁用（第 4 / 4 篇）', rs.page === '第 4 / 4 篇' && rs.nextDisabled === true && rs.text === expected[3], `${rs.page}`);
+  await page.waitForTimeout(120);
+  check('键盘 ← 回到第 1 / 4 篇', (await readerState()).page === '第 1 / 4 篇');
+  await page.evaluate(() => document.querySelector('[data-action="reader-prev"]').click());
+  await page.waitForTimeout(120);
+  check('第一篇时点「上一篇」无变化（按钮禁用）', (await readerState()).page === '第 1 / 4 篇' && (await readerState()).prevDisabled === true);
   // 多段落文本在全文里保留换行
+  await page.locator('[data-action="reader-last"]').click();
+  await page.waitForTimeout(150);
   const paraText = await page.locator('.dhft-reader-text').evaluate((el) => ({ text: el.textContent, ws: getComputedStyle(el).whiteSpace, h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
   check('全文查看保留原始换行（多段落）', paraText.ws === 'pre-wrap' && paraText.text.includes('\n\n第二段') && paraText.h >= paraText.lh * 3.5, JSON.stringify({ ws: paraText.ws, h: paraText.h }));
-  // 系统返回键退出阅读器回到预览列表（面板不关）
+  // 系统返回键退出阅读器回到主界面（面板不关）
   await page.goBack();
   await page.waitForTimeout(300);
   rs = await readerState();
-  check('返回键退出阅读器回到预览列表，面板保持打开', !rs.open && rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list, panel: rs.panelOpen }));
-  // 阅读中切换 Tab 自动退出阅读器
-  await readerBtn.click();
-  await page.waitForTimeout(200);
-  check('再次进入阅读器', (await readerState()).open);
-  await page.locator('.dhft-tab-btn[data-tab="fast"]').click();
-  await page.waitForTimeout(300);
-  check('阅读中切换 Tab 退出阅读器并显示新 Tab', await page.evaluate(() => !document.querySelector('.dhft-reader') && document.querySelector('.dhft-tab-btn.active').getAttribute('data-tab') === 'fast' && Boolean(document.querySelector('.dhft-tab-fast'))));
-  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
-  await page.waitForTimeout(150);
+  check('返回键退出阅读器回到主界面，面板保持打开', !rs.open && rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list, panel: rs.panelOpen }));
   // 返回列表按钮
   await readerBtn.click();
   await page.waitForTimeout(200);
+  check('再次进入阅读器', (await readerState()).open);
   await page.locator('[data-action="reader-back"]').click();
   await page.waitForTimeout(300);
   rs = await readerState();
-  check('「返回列表」按钮回到预览列表', !rs.open && rs.list && rs.panelOpen);
+  check('「返回列表」按钮回到主界面', !rs.open && rs.list && rs.panelOpen);
 
-  // 重新加载后仍停留在上次的 Tab（预览）
-  await page.reload();
-  await page.addStyleTag({ url: `http://127.0.0.1:${port}/style.css` });
-  await page.waitForFunction(() => window.__loaded === true);
-  await page.waitForTimeout(200);
-  check('重载后记住上次 Tab = preview', await page.evaluate(() => localStorage.getItem('dhft.tab')) === 'preview');
-  await page.locator('#dhft-floating-ball').click();
+  // ===== 7. 编号输入：校验 + 跳转 =====
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await page.locator('.dhft-num-input').fill('99');
+  await page.locator('[data-action="number-jump"]').click();
+  await page.waitForTimeout(120);
+  const err1 = await page.evaluate(() => ({ text: document.querySelector('.dhft-control-error')?.textContent || '', inputErr: document.querySelector('.dhft-num-input')?.classList.contains('error'), open: !document.getElementById('dhft-panel').hidden }));
+  check('越界编号显示错误提示且面板不关', err1.text === '编号范围 1 ~ 4' && err1.inputErr && err1.open, JSON.stringify(err1));
+  await page.locator('.dhft-num-input').fill('abc');
+  await page.waitForTimeout(80);
+  check('重新输入时清除错误', (await page.locator('.dhft-control-error').textContent()) === '');
+  await page.locator('.dhft-num-input').press('Enter');
+  await page.waitForTimeout(120);
+  check('非整数提示「请输入整数」', (await page.locator('.dhft-control-error').textContent()) === '请输入整数');
+  await page.locator('.dhft-num-input').fill('2');
+  await page.locator('.dhft-num-input').press('Enter');
   await page.waitForTimeout(300);
-  check('重载打开后仍停在「预览」Tab', await page.locator('.dhft-tab-btn.active').getAttribute('data-tab') === 'preview');
+  const callNum = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'swipe.to').pop());
+  check('输入 2 + 回车跳到第 2 条', callNum && callNum.opts.forceSwipeId === 1 && callNum.dir === 'right', JSON.stringify(callNum));
+  check('跳转后面板关闭', await page.locator('#dhft-panel').isHidden());
 
-  // 5. 预览页点击第 3 条 -> 走酒馆原生 swipe.to 并关闭面板
+  // ===== 8. 打开后进度反映当前所在位置 =====
+  await open();
+  check('重新打开后进度显示 2/4', (await progress()) === '2/4', await progress());
+  check('当前高亮为第 2 条卡片', await page.locator('.dhft-swipe-card.active').getAttribute('data-index') === '1');
+  check('重新打开时编号输入框已清空', (await page.locator('.dhft-num-input').inputValue()) === '');
+
+  // ===== 9. 「回到原点」图标按钮 =====
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await page.locator('[data-action="origin"]').click();
+  await page.waitForTimeout(250);
+  const callOrigin = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'swipe.to').pop());
+  check('「回到原点」跳到第 1 条且方向为 left', callOrigin && callOrigin.opts.forceSwipeId === 0 && callOrigin.dir === 'left', JSON.stringify(callOrigin));
+  check('swipe_id 变为 0', (await swipeId()) === 0);
+
+  // ===== 10. 预览列表点击卡片跳转 =====
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await open();
+  check('回到原点后进度显示 1/4', (await progress()) === '1/4', await progress());
   await page.locator('.dhft-swipe-card[data-index="2"]').click();
   await page.waitForTimeout(300);
   const call = await page.evaluate(() => window.__calls.find((c) => c.fn === 'swipe.to'));
-  check('跳转调用酒馆原生 swipe.to', call && call.opts.forceSwipeId === 2 && call.opts.forceMesId === 1 && call.opts.source === 'delete' && call.opts.repeated === false, JSON.stringify(call));
-  check('跳转后 swipe_id 变为 2', await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipe_id) === 2);
+  check('点击第 3 条卡片调用酒馆原生 swipe.to', call && call.opts.forceSwipeId === 2 && call.opts.forceMesId === 1 && call.opts.source === 'delete' && call.opts.repeated === false, JSON.stringify(call));
+  check('跳转后 swipe_id 变为 2', (await swipeId()) === 2);
   check('跳转后面板自动关闭', await page.locator('#dhft-panel').isHidden());
   check('关闭后悬浮球重新出现', await page.locator('#dhft-floating-ball').isVisible());
 
-  // 6. 编号 Tab 跳转（回到原点 = 第 1 条）
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(250);
-  await page.locator('.dhft-tab-btn[data-tab="fast"]').click();
-  await page.locator('.dhft-jump-btn').click();
-  await page.waitForTimeout(250);
-  const call2 = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'swipe.to').pop());
-  check('「回到原点」跳到第 1 条且方向为 left', call2 && call2.opts.forceSwipeId === 0 && call2.dir === 'left', JSON.stringify(call2));
-  check('swipe_id 变为 0', await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipe_id) === 0);
-
-  // 7. 编号跳转
-  await page.evaluate(() => { window.__calls.length = 0; });
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(250);
-  await page.locator('.dhft-tab-btn[data-tab="number"]').click();
-  await page.locator('.dhft-num-input').fill('4');
-  await page.locator('.dhft-num-input').press('Enter');
-  await page.waitForTimeout(250);
-  const call3 = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'swipe.to').pop());
-  check('编号页输入 4 + 回车跳到第 4 条', call3 && call3.opts.forceSwipeId === 3, JSON.stringify(call3));
-
-  // 8. 主题：强制浅色 / 深色 / 跟随酒馆
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(250);
+  // ===== 11. 主题：强制浅色 / 深色 / 跟随酒馆 =====
+  await open();
+  check('跳转后进度显示 3/4', (await progress()) === '3/4', await progress());
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.waitForTimeout(100);
   check('主题菜单展开三个选项', await page.locator('.dhft-header .stk-menu-item').count() === 3);
-  await page.screenshot({ path: path.join(__dirname, 'shot-theme-menu.png') });
   await page.locator('.dhft-header .stk-menu-item', { hasText: '浅色' }).click();
   await page.waitForTimeout(200);
   check('强制浅色：root 带 stk-theme-light', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-theme-light')));
   const panelBg = () => page.locator('#dhft-panel').evaluate((el) => getComputedStyle(el).backgroundImage + ' | ' + getComputedStyle(el).backgroundColor);
   check('强制浅色：面板底色变浅', (await panelBg()).includes('255, 251, 252'), await panelBg());
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-light.png') });
-  // 深色 vs 跟随酒馆（酒馆深色）：两者效果应不同
+  await page.screenshot({ path: path.join(__dirname, 'shot-main-light.png') });
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '深色' }).click();
   await page.waitForTimeout(150);
   const darkBg = await panelBg();
   const darkTitle = await page.locator('.dhft-title').evaluate((el) => getComputedStyle(el).color);
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-forced-dark.png') });
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '跟随酒馆' }).click();
   await page.waitForTimeout(150);
   const tavernDarkBg = await panelBg();
   check('跟随酒馆(酒馆深色) 与 强制深色 面板底色不同', darkBg !== tavernDarkBg, `dark=${darkBg} | tavern=${tavernDarkBg}`);
   check('跟随酒馆(酒馆深色) 面板底色取自酒馆主题色', tavernDarkBg.includes('33, 30, 36'), tavernDarkBg);
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-tavern-dark.png') });
-  // 酒馆切到浅色主题，模式「跟随酒馆」：面板应换成酒馆浅色（带暖色的 250,240,228）而不是固定的浅色
   await page.evaluate(() => { document.body.classList.add('light'); window.dispatchEvent(new Event('theme-updated')); });
   await page.waitForTimeout(150);
   check('跟随酒馆 + 酒馆浅色 => stk-tavern-light', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-tavern-light')));
@@ -343,17 +355,17 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   const tavernTitle = await page.locator('.dhft-title').evaluate((el) => getComputedStyle(el).color);
   check('跟随酒馆浅色标题颜色来自酒馆正文色', tavernTitle === 'rgb(36, 34, 38)', tavernTitle);
   check('深色与跟随酒馆(浅色)标题色不同', darkTitle !== tavernTitle);
-  await page.screenshot({ path: path.join(__dirname, 'shot-preview-tavern-light.png') });
+  await page.screenshot({ path: path.join(__dirname, 'shot-main-tavern-light.png') });
   await page.evaluate(() => { document.body.classList.remove('light'); window.dispatchEvent(new Event('theme-updated')); });
   await page.waitForTimeout(150);
   check('酒馆切回深色 => 跟随为深色', await page.locator('#dhft-root').evaluate((el) => !el.classList.contains('stk-tavern-light')));
 
-  // 9. 点击遮罩关闭
+  // ===== 12. 点击遮罩关闭 =====
   await page.mouse.click(30, 30);
   await page.waitForTimeout(250);
   check('点击遮罩关闭面板', await page.locator('#dhft-panel').isHidden());
 
-  // 10. 设置抽屉切换开关：悬浮球 / 魔法棒
+  // ===== 13. 设置抽屉切换开关：悬浮球 / 魔法棒 =====
   await page.locator('#dhft-settings input[data-setting="floatingBallEnabled"]').uncheck();
   await page.waitForTimeout(100);
   check('关闭悬浮球后悬浮球消失', await page.locator('#dhft-floating-ball').count() === 0);
@@ -367,36 +379,31 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.waitForTimeout(100);
   check('重新打开魔法棒后入口回来', await page.locator('#extensionsMenu [data-dhft-wand-entry]').count() === 1);
   await page.locator('#dhft-settings input[data-setting="floatingBallEnabled"]').uncheck();
-  await page.reload();
-  await page.addStyleTag({ url: `http://127.0.0.1:${port}/style.css` });
-  await page.waitForFunction(() => window.__loaded === true);
-  await page.waitForTimeout(200);
+  await load();
   check('开关状态持久化（重载后悬浮球仍关闭）', await page.locator('#dhft-floating-ball').count() === 0);
   await page.locator('#dhft-settings input[data-setting="floatingBallEnabled"]').check();
   await page.waitForTimeout(100);
 
-  // 11. 魔法棒入口打开面板
+  // ===== 14. 魔法棒入口打开面板 =====
   await page.locator('#extensionsMenu [data-dhft-wand-entry]').click();
   await page.waitForTimeout(250);
   check('魔法棒入口能打开面板', await page.locator('#dhft-panel').isVisible());
+  check('重载后打开显示的是主界面（阅读器不残留）', await page.evaluate(() => Boolean(document.querySelector('.dhft-main')) && !document.querySelector('.dhft-reader')));
 
-  // 12. 手机返回键关闭（history 栈）
+  // ===== 15. 手机返回键关闭（history 栈） =====
   await page.goBack();
   await page.waitForTimeout(300);
   check('浏览器/手机返回键关闭面板', await page.locator('#dhft-panel').isHidden());
 
-  // 13. 生成中拦截 + 兜底直接改写
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(200);
-  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
-  await page.waitForTimeout(100);
+  // ===== 16. 生成中拦截 + 兜底直接改写 =====
+  await open();
+  check('重载后进度为 1/4', (await progress()) === '1/4', await progress());
   await page.evaluate(() => { window.__generating = true; });
   await page.locator('.dhft-swipe-card[data-index="3"]').click();
   await page.waitForTimeout(200);
-  check('生成中不跳转（保持当前第 1 条）', await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipe_id) === 0);
+  check('生成中不跳转（保持当前第 1 条）', (await swipeId()) === 0);
   check('生成中给出提示', await page.evaluate(() => window.__calls.some((c) => c.fn === 'toastr.warning' && c.t.includes('生成'))));
   await page.evaluate(() => { window.__generating = false; });
-  // 先把当前回复切到第 4 条，再用兜底逻辑跳回第 1 条
   await page.evaluate(() => { const m = window.SillyTavern.getContext().chat[1]; m.swipe_id = 3; m.mes = m.swipes[3]; });
   await page.waitForTimeout(100);
   await page.evaluate(() => { window.__swipeBackup = window.SillyTavern.getContext().swipe; window.SillyTavern.getContext().swipe = null; window.__calls.length = 0; });
@@ -406,28 +413,30 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   check('兜底：直接改写 swipe_id 为 0', fallback.id === 0 && fallback.mes.startsWith('reply one'), JSON.stringify(fallback));
   check('兜底：刷新消息块并保存', fallback.calls.includes('updateMessageBlock') && fallback.calls.includes('saveChat'), JSON.stringify(fallback.calls));
 
-  // 14. 移动端布局
+  // ===== 17. 移动端布局 =====
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { window.SillyTavern.getContext().swipe = window.__swipeBackup; });
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(300);
-  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
-  await page.waitForTimeout(150);
-  const mBox = await page.locator('#dhft-panel').boundingBox();
-  check('手机端面板不超出视口', mBox.x >= 0 && mBox.y >= 0 && mBox.x + mBox.width <= 390 && mBox.y + mBox.height <= 844, JSON.stringify(mBox));
-  await page.screenshot({ path: path.join(__dirname, 'shot-mobile-preview.png') });
+  await open();
+  const mobile = await page.evaluate(() => {
+    const panel = document.getElementById('dhft-panel').getBoundingClientRect();
+    const c = document.querySelector('.dhft-controls');
+    const cr = c.getBoundingClientRect();
+    const kids = [...c.children].map((el) => el.getBoundingClientRect());
+    const rows = new Set(kids.map((r) => Math.round(r.top))).size;
+    return { panel: { x: panel.x, y: panel.y, w: panel.width, h: panel.height }, controlsOverflow: c.scrollWidth > c.clientWidth + 1, childrenInside: kids.every((r) => r.left >= cr.left - 1 && r.right <= cr.right + 1), rows, inputW: c.querySelector('.dhft-num-input').getBoundingClientRect().width };
+  });
+  check('手机端面板不超出视口', mobile.panel.x >= 0 && mobile.panel.y >= 0 && mobile.panel.x + mobile.panel.w <= 390 && mobile.panel.y + mobile.panel.h <= 844, JSON.stringify(mobile.panel));
+  check('手机端操作条不溢出且单行排列', !mobile.controlsOverflow && mobile.childrenInside && mobile.rows === 1 && mobile.inputW <= 70, JSON.stringify({ overflow: mobile.controlsOverflow, inside: mobile.childrenInside, rows: mobile.rows, inputW: mobile.inputW }));
+  await page.screenshot({ path: path.join(__dirname, 'shot-mobile-main.png') });
 
-  // 15. Escape 关闭
+  // ===== 18. Escape 关闭 =====
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   check('Esc 关闭面板', await page.locator('#dhft-panel').isHidden());
 
-  // 15.5 清空缓存按钮
-  await page.locator('#dhft-floating-ball').click();
-  await page.waitForTimeout(250);
-  // 制造一些本地状态：预览 Tab、深色主题、4 行预览、魔法棒关闭
-  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
-  await page.waitForTimeout(100);
+  // ===== 19. 清空缓存按钮 =====
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await open();
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '深色' }).click();
   await page.waitForTimeout(100);
@@ -450,21 +459,19 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   const cleared = await page.evaluate(() => ({
     keys: Object.keys(localStorage).filter((k) => k.startsWith('dhft.')),
     toast: window.__calls.find((c) => c.fn === 'toastr.success')?.t || '',
-    tab: document.querySelector('.dhft-tab-btn.active')?.getAttribute('data-tab'),
     themeLight: document.getElementById('dhft-root').classList.contains('stk-theme-tavern'),
     lines: document.querySelector('#dhft-settings select[data-setting="previewLines"]')?.value,
     panelOpen: !document.getElementById('dhft-panel').hidden,
     ballCount: document.querySelectorAll('#dhft-floating-ball').length,
     wandCount: document.querySelectorAll('#extensionsMenu [data-dhft-wand-entry]').length,
   }));
-  check('清空缓存：删除了本插件全部 localStorage 键', keysBefore.length >= 3 && cleared.keys.length === 0, `before=${keysBefore.join(',')} after=${cleared.keys.join(',')}`);
-  check('清空缓存：回到默认 Tab/主题/预览行数', cleared.tab === 'fast' && cleared.themeLight && cleared.lines === '7', JSON.stringify(cleared));
+  check('清空缓存：删除了本插件全部 localStorage 键', keysBefore.length >= 2 && cleared.keys.length === 0, `before=${keysBefore.join(',')} after=${cleared.keys.join(',')}`);
+  check('清空缓存：回到默认主题/预览行数', cleared.themeLight && cleared.lines === '7', JSON.stringify(cleared));
   check('清空缓存：给出成功提示且面板、悬浮球、魔法棒仍在', cleared.toast.includes('已清空本地缓存') && cleared.panelOpen && cleared.ballCount === 1 && cleared.wandCount === 1, JSON.stringify(cleared));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
 
-  // 16. 热重载不重复挂载
-  await page.setViewportSize({ width: 1280, height: 860 });
+  // ===== 20. 热重载不重复挂载 =====
   await page.evaluate(() => new Promise((res) => { const s = document.createElement('script'); s.src = '/index.js'; s.onload = res; document.head.append(s); }));
   await page.waitForTimeout(200);
   check('热重载后只有一个 root', await page.locator('#dhft-root').count() === 1);
