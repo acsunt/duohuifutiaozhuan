@@ -764,8 +764,8 @@
     magicWandEnabled: true,
     previewLines: DEFAULT_PREVIEW_LINES,
   };
-  // 悬浮球图标：三张叠放的回复卡片，最上面一张带跳转箭头（多回复 + 跳转）
-  const BALL_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="31" width="34" height="10" rx="5"/><rect x="11" y="18.5" width="30" height="10" rx="5"/><rect x="15" y="6" width="26" height="10" rx="5"/><path d="M21 11h11M28 7.5 31.5 11 28 14.5"/></svg>';
+  // 悬浮球图标：分支（git branch）样式，对应「多回复分支跳转」
+  const BALL_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="14" cy="11" r="3.8"/><circle cx="14" cy="37" r="3.8"/><circle cx="34" cy="11" r="3.8"/><path d="M14 14.8v18.4"/><path d="M34 14.8v3.4a6 6 0 0 1-6 6h-6a8 8 0 0 0-8 8"/></svg>';
 
   const previousInstance = window.DuoHuiFuTiaoZhuan;
   previousInstance?.dispose?.();
@@ -1218,8 +1218,11 @@
           }
         },
       }, [
-        html('span', { class: `dhft-swipe-badge${active ? ' active' : ''}`, text: String(index + 1) }),
-        html('span', { class: `dhft-swipe-text${active ? ' active' : ''}${expanded ? '' : ' clamped'}`, 'data-clamp': key, text: plainText(swipe) }),
+        // 编号作为行内小标签放在正文开头，不再单独占一列，正文左右边距保持紧凑
+        html('span', { class: `dhft-swipe-text${active ? ' active' : ''}${expanded ? '' : ' clamped'}`, 'data-clamp': key }, [
+          html('span', { class: `dhft-swipe-badge${active ? ' active' : ''}`, text: String(index + 1) }),
+          plainText(swipe),
+        ]),
         expandButton(expanded, key),
       ]);
     }));
@@ -1241,7 +1244,9 @@
       const lineHeight = parseFloat(getComputedStyle(text).lineHeight) || 24;
       const fullHeight = text.scrollHeight;
       if (!expanded && wasClamped) text.classList.add('clamped');
-      btn.hidden = !(fullHeight > lineHeight * limit + 2);
+      const show = fullHeight > lineHeight * limit + 2;
+      btn.hidden = !show;
+      holder.classList.toggle('has-expand', show);
     });
   }
 
