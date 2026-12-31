@@ -57,11 +57,8 @@
     window.toastr = { info: (t) => window.__calls.push({ fn: 'toastr.info', t }), warning: (t) => window.__calls.push({ fn: 'toastr.warning', t }) };
 
     // ---- 依次加载套件模块与插件 ----
-    const files = [
-      'st-plugin-kit/js/dom.js', 'st-plugin-kit/js/theme.js', 'st-plugin-kit/js/overlay.js',
-      'st-plugin-kit/js/floating-ball.js', 'st-plugin-kit/js/wand.js', 'st-plugin-kit/js/settings-drawer.js',
-      'st-plugin-kit/js/history.js', 'index.js',
-    ];
+    // 模拟酒馆：只加载 manifest 指定的单个入口 index.js（套件已打包在内）
+    const files = ['index.js'];
     (async () => {
       for (const f of files) {
         await new Promise((res, rej) => {

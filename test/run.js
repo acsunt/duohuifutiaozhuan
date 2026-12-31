@@ -14,13 +14,6 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': TYPES['.html'] });
     return res.end(fs.readFileSync(path.join(__dirname, 'fixture.html')));
   }
-  if (url === '/style.css') {
-    // 把 @import 的套件 css 展开，等价于酒馆里浏览器解析 @import 的效果
-    const kit = fs.readFileSync(path.join(ROOT, 'st-plugin-kit/css/kit.css'), 'utf8');
-    const own = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-    res.writeHead(200, { 'Content-Type': TYPES['.css'] });
-    return res.end(own.replace("@import url('./st-plugin-kit/css/kit.css');", kit));
-  }
   const file = path.join(ROOT, url.slice(1));
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('nf'); }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });

@@ -1,3 +1,738 @@
+/* 本文件由 scripts/build.mjs 生成：st-plugin-kit + src/app.js，请勿直接编辑 */
+/* ---- st-plugin-kit/js/dom.js ---- */
+/*
+ * 轻量 DOM 创建器（无依赖，可单独复制）。
+ * 用法：html('button', { class: 'stk-icon-button', type: 'button', onclick: fn, 'aria-label': '关闭' }, [html('span', { text: '×' })])
+ * 约定：text 写 textContent；class 写 className；onxxx 绑定事件（小写）；false/null/undefined 跳过；true 写空属性。
+ * 这是其他模块的基础依赖，请第一个加载。
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+
+  function html(tag, attrs = {}, children = []) {
+    const el = document.createElement(tag);
+    Object.entries(attrs).forEach(([key, value]) => {
+      if (key === 'text') el.textContent = value;
+      else if (key === 'class') el.className = value;
+      else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value);
+      else if (value !== false && value != null) el.setAttribute(key, value === true ? '' : String(value));
+    });
+    for (const child of children) if (child != null && child !== false) el.append(child);
+    return el;
+  }
+
+  K.html = html;
+})(window);
+
+/* ---- st-plugin-kit/js/theme.js ---- */
+/*
+ * 主题控制：跟随酒馆 / 深色 / 浅色 + 主题下拉菜单。
+ * 依赖：js/dom.js（提供 html）；css/kit.css 中的 --stk-* 变量与 .stk-theme-* / .stk-tavern-light / .stk-menu* 样式。
+ *
+ * 用法：
+ *   const theme = STPluginKit.createTheme({ storageKey: 'my-plugin.theme' });
+ *   const unbind = theme.bind();            // 监听酒馆 theme-updated 并立即应用到 .stk-root / .stk-settings
+ *   theme.setMode('light');                 // 'tavern' | 'dark' | 'light'
+ *   theme.mode();
+ *   const menu = STPluginKit.renderThemeMenu(theme, { open: false, onToggle, onSelect });
+ *
+ * 注意：新建了 .stk-root 或 .stk-settings 节点后要再调用一次 theme.apply()。
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+
+  const MODES = [
+    { id: 'tavern', label: '跟随酒馆', icon: 'fa-circle-half-stroke' },
+    { id: 'dark', label: '深色', icon: 'fa-moon' },
+    { id: 'light', label: '浅色', icon: 'fa-sun' },
+  ];
+  const VALID = MODES.map((m) => m.id);
+  const HOST_SELECTOR = '.stk-root, .stk-settings';
+  const THEME_CLASSES = ['stk-theme-tavern', 'stk-theme-dark', 'stk-theme-light', 'stk-tavern-light', 'stk-follow-theme'];
+
+  function colorLuminance(value) {
+    const text = String(value || '').trim();
+    const rgb = text.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+    if (rgb) {
+      const [r, g, b] = rgb.slice(1, 4).map(Number);
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    }
+    const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const raw = hex[1].length === 3 ? hex[1].split('').map((ch) => `${ch}${ch}`).join('') : hex[1];
+      const r = parseInt(raw.slice(0, 2), 16);
+      const g = parseInt(raw.slice(2, 4), 16);
+      const b = parseInt(raw.slice(4, 6), 16);
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    }
+    return null;
+  }
+
+  // 注意：SmartThemeBodyColor 是「正文文字颜色」，深色字 = 浅色主题
+  function isTavernLightTheme() {
+    try {
+      const styles = global.getComputedStyle(document.body);
+      const luminance = colorLuminance(styles.getPropertyValue('--SmartThemeBodyColor'))
+        ?? colorLuminance(styles.color);
+      if (luminance != null) return luminance < 0.55;
+    } catch { /* 默认按深色处理 */ }
+    return false;
+  }
+
+  function createTheme({ storageKey = 'stk.theme', defaultMode = 'tavern' } = {}) {
+    const fallback = VALID.includes(defaultMode) ? defaultMode : 'tavern';
+
+    function readStored() {
+      try { return global.localStorage.getItem(storageKey); } catch { return null; }
+    }
+
+    function mode() {
+      const stored = readStored();
+      return VALID.includes(stored) ? stored : fallback;
+    }
+
+    function apply() {
+      const current = mode();
+      const light = current === 'tavern' && isTavernLightTheme();
+      document.querySelectorAll(HOST_SELECTOR).forEach((host) => {
+        host.classList.remove(...THEME_CLASSES);
+        host.classList.add(`stk-theme-${current}`);
+        host.classList.toggle('stk-follow-theme', current === 'tavern');
+        host.classList.toggle('stk-tavern-light', light);
+      });
+      return current;
+    }
+
+    function setMode(next) {
+      if (!VALID.includes(next)) return;
+      try { global.localStorage.setItem(storageKey, next); } catch { /* 存储不可用时仅本次生效 */ }
+      apply();
+    }
+
+    function bind() {
+      const onChange = () => apply();
+      global.addEventListener('theme-updated', onChange);
+      apply();
+      return () => global.removeEventListener('theme-updated', onChange);
+    }
+
+    return { MODES, mode, setMode, apply, bind };
+  }
+
+  // 生成「主题按钮 + 下拉菜单」节点；open 由调用方维护并在 onChange/onSelect 后重渲染
+  function renderThemeMenu(theme, { open = false, onToggle = () => {}, onSelect = () => {} } = {}) {
+    const current = theme.mode();
+    const active = MODES.find((m) => m.id === current) || MODES[0];
+    return K.html('div', { class: 'stk-menu-wrap' }, [
+      K.html('button', {
+        class: `stk-icon-button${open ? ' is-active' : ''}`,
+        type: 'button',
+        'aria-label': `主题：${active.label}`,
+        'aria-haspopup': 'menu',
+        'aria-expanded': String(open),
+        title: `主题：${active.label}`,
+        onclick: onToggle,
+      }, [K.html('span', { class: `fa-solid ${active.icon}`, 'aria-hidden': 'true' })]),
+      open ? K.html('div', { class: 'stk-menu', role: 'menu' }, MODES.map((m) => K.html('button', {
+        class: `stk-menu-item${current === m.id ? ' is-active' : ''}`,
+        type: 'button',
+        role: 'menuitem',
+        'aria-pressed': String(current === m.id),
+        title: `主题：${m.label}`,
+        onclick: () => {
+          theme.setMode(m.id);
+          onSelect(m.id);
+        },
+      }, [
+        K.html('span', { class: `fa-solid ${m.icon}`, 'aria-hidden': 'true' }),
+        K.html('span', { text: m.label }),
+      ]))) : null,
+    ]);
+  }
+
+  K.colorLuminance = colorLuminance;
+  K.isTavernLightTheme = isTavernLightTheme;
+  K.createTheme = createTheme;
+  K.renderThemeMenu = renderThemeMenu;
+})(window);
+
+/* ---- st-plugin-kit/js/overlay.js ---- */
+/*
+ * 视口根容器 + 面板骨架 + 外部点击判定。
+ * 依赖：js/dom.js（STPluginKit.html）；css/kit.css 的 .stk-root / .stk-panel。
+ *
+ * 用法：
+ *   const { root, panel } = STPluginKit.createOverlay({ rootId: 'my-root', panelLabel: '我的面板' });
+ *   root.append(ball.el);          // 悬浮球等浮层都挂在 root 里（CSS 用 absolute 定位）
+ *   panel.hidden = false;          // 打开；关闭时 panel.hidden = true
+ *   const unbind = STPluginKit.onOutsideClick({ panel, ignore: [ball.el, wand.el], onClick: () => nav.close() });
+ *
+ * 面板内部结构（header、内容、滚动列表）由业务自己渲染，见仓库根目录 index.js 的 render* 函数。
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+
+  // 全视口 fixed 根容器：内部面板/悬浮球统一以它为定位基准，避免宿主祖先的 transform/filter 破坏 fixed
+  function createOverlay({ rootId = 'stk-root', panelLabel = '插件面板', hidden = true } = {}) {
+    document.getElementById(rootId)?.remove();
+    const root = K.html('div', { id: rootId, class: 'stk-root' });
+    const panel = K.html('section', {
+      class: 'stk-panel',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': panelLabel,
+    });
+    if (hidden) panel.hidden = true;
+    root.append(panel);
+    document.body.append(root);
+    return { root, panel };
+  }
+
+  // 点击 panel 与 ignore 列表之外时回调；用 composedPath 兼容 Shadow DOM 与重排后的节点
+  function onOutsideClick({ panel, ignore = [], onClick = () => {} } = {}) {
+    const inside = (node, path) => Boolean(node && path.includes(node));
+    const handler = (event) => {
+      if (!panel || panel.hidden) return;
+      const path = event.composedPath?.() || [];
+      if (inside(panel, path) || ignore.some((node) => inside(node, path))) return;
+      onClick(event, path);
+    };
+    document.addEventListener('click', handler);
+    return () => document.removeEventListener('click', handler);
+  }
+
+  K.createOverlay = createOverlay;
+  K.onOutsideClick = onOutsideClick;
+})(window);
+
+/* ---- st-plugin-kit/js/floating-ball.js ---- */
+/*
+ * 可拖拽悬浮球（Canvas 里是「悬浮球」）。
+ * 依赖：js/dom.js；必须在 createOverlay() 之后创建，球会 append 进 root（CSS 用 absolute 定位）。
+ *
+ * 用法：
+ *   const ball = STPluginKit.createFloatingBall({
+ *     id: 'my-floating-ball',
+ *     label: '我的插件',
+ *     icon: '<svg viewBox="0 0 48 48">...</svg>',   // 内部 SVG，跟随 currentColor
+ *     position: { right: 20, bottom: 24 },          // 右/下偏移，拖拽后持久化
+ *     storageKey: 'my-plugin.ball-position',        // 省略时用内存位置
+ *     clickTolerance: 4,                            // 移动超过该像素数视为拖拽，不触发 click
+ *     onOpen: () => openPanel(),
+ *   });
+ *   ball.mount(root);   // 面板打开时 ball.hide()，关闭时 ball.show()
+ *   ball.destroy();
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+  const DEFAULT_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 28.8 16.2 41 17.3 31.8 25.3 34.6 37.2 24 31 13.4 37.2 16.2 25.3 7 17.3 19.2 16.2Z"/><path d="M18 21h12M18 26h8"/></svg>';
+
+  function readStored(key, fallback) {
+    if (!key) return fallback;
+    try {
+      const value = JSON.parse(global.localStorage.getItem(key) || 'null');
+      if (value && Number.isFinite(Number(value.right)) && Number.isFinite(Number(value.bottom))) {
+        return { right: Number(value.right), bottom: Number(value.bottom) };
+      }
+    } catch { /* ignore */ }
+    return fallback;
+  }
+
+  function createFloatingBall({
+    id = 'stk-floating-ball',
+    label = '插件',
+    icon = DEFAULT_ICON,
+    position = { right: 20, bottom: 24 },
+    storageKey = '',
+    clickTolerance = 4,
+    onOpen = () => {},
+  } = {}) {
+    let el = null;
+    let pos = readStored(storageKey, { ...position });
+
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+    function applyPosition() {
+      if (!el) return;
+      el.style.right = `${Math.max(8, pos.right)}px`;
+      el.style.bottom = `${Math.max(8, pos.bottom)}px`;
+    }
+
+    function persist() {
+      if (!storageKey) return;
+      try { global.localStorage.setItem(storageKey, JSON.stringify(pos)); } catch { /* ignore */ }
+    }
+
+    function mount(host) {
+      if (el?.isConnected) return;
+      document.getElementById(id)?.remove();
+      el = K.html('button', {
+        id,
+        class: 'stk-floating-ball',
+        type: 'button',
+        'aria-label': `打开${label}`,
+        title: label,
+      });
+      el.innerHTML = icon;
+      applyPosition();
+
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
+      let startRight = 0;
+      let startBottom = 0;
+
+      const start = (event) => {
+        dragging = true;
+        moved = false;
+        startX = event.clientX;
+        startY = event.clientY;
+        const rect = el.getBoundingClientRect();
+        startRight = global.innerWidth - rect.right;
+        startBottom = global.innerHeight - rect.bottom;
+        el.classList.add('is-dragging');
+        // 指针捕获：手指/鼠标移出球体后仍能收到 move/up
+        try { el.setPointerCapture?.(event.pointerId); } catch { /* ignore */ }
+        event.preventDefault();
+      };
+      const move = (event) => {
+        if (!dragging) return;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (Math.abs(dx) + Math.abs(dy) > clickTolerance) moved = true;
+        const rect = el.getBoundingClientRect();
+        pos = {
+          right: clamp(startRight - dx, 8, Math.max(8, global.innerWidth - rect.width - 8)),
+          bottom: clamp(startBottom - dy, 8, Math.max(8, global.innerHeight - rect.height - 8)),
+        };
+        applyPosition();
+      };
+      const end = () => {
+        if (!dragging) return;
+        dragging = false;
+        el.classList.remove('is-dragging');
+        if (!moved) return;
+        persist();
+        // 拖拽结束浏览器仍会派发一次 click：临时抑制，避免误触打开面板
+        el.dataset.suppressClick = '1';
+        global.setTimeout(() => { if (el) delete el.dataset.suppressClick; }, 0);
+      };
+      const clickCapture = (event) => {
+        if (el.dataset.suppressClick) event.stopImmediatePropagation();
+      };
+
+      el.addEventListener('pointerdown', start);
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+      el.addEventListener('click', clickCapture, true);
+      el.addEventListener('click', onOpen);
+
+      (host || document.body).append(el);
+    }
+
+    return {
+      mount,
+      hide() { if (el) el.hidden = true; },
+      show() { if (el) el.hidden = false; },
+      destroy() { el?.remove(); el = null; },
+      element: () => el,
+    };
+  }
+
+  K.createFloatingBall = createFloatingBall;
+})(window);
+
+/* ---- st-plugin-kit/js/wand.js ---- */
+/*
+ * 魔法棒（扩展菜单 #extensionsMenu）入口。
+ * 依赖：js/dom.js；宿主必须渲染 #extensionsMenu（原版 SillyTavern / TauriTavern / 其他酒馆前端都提供）。
+ *
+ * 用法：
+ *   const wand = STPluginKit.createWandEntry({
+ *     id: 'my-wand-entry',         // data-* 标记，用于防重
+ *     label: '我的插件',
+ *     icon: 'fa-puzzle-piece',     // FontAwesome 类名，酒馆自带
+ *     onOpen: () => openPanel(),
+ *   });
+ *   wand.mount();     // 菜单还没渲染时自动用 MutationObserver 等待
+ *   wand.unmount();   // 禁用 / 卸载时
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+
+  function createWandEntry({ id = 'stk-wand-entry', label, icon = 'fa-puzzle-piece', onOpen = () => {} } = {}) {
+    let entry = null;
+    let observer = null;
+
+    function mount() {
+      if (entry?.isConnected) return;
+      const menu = document.querySelector('#extensionsMenu');
+      if (!menu) {
+        // 菜单可能晚于插件脚本渲染（或酒馆刷新过菜单），持续等待
+        observer ??= new MutationObserver(mount);
+        observer.observe(document.body, { childList: true, subtree: true });
+        return;
+      }
+      observer?.disconnect();
+      observer = null;
+      menu.querySelector(`[data-${id}]`)?.remove();
+      entry = K.html('div', {
+        class: 'list-group-item flex-container flexGap5',
+        [`data-${id}`]: 'true',
+        role: 'button',
+        tabindex: '0',
+        title: `打开${label}`,
+        'aria-label': `打开${label}`,
+        onclick: onOpen,
+        onkeydown: (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpen();
+          }
+        },
+      }, [
+        K.html('div', { class: `fa-solid ${icon} extensionsMenuExtensionButton`, 'aria-hidden': 'true' }),
+        K.html('span', { text: label }),
+      ]);
+      menu.append(entry);
+    }
+
+    function unmount() {
+      entry?.remove();
+      entry = null;
+      observer?.disconnect();
+      observer = null;
+    }
+
+    return { mount, unmount, element: () => entry };
+  }
+
+  K.createWandEntry = createWandEntry;
+})(window);
+
+/* ---- st-plugin-kit/js/settings-drawer.js ---- */
+/*
+ * 扩展设置抽屉（折叠的 inline-drawer）。
+ * 依赖：js/dom.js；css/kit.css（.stk-settings* 样式）。
+ *
+ * 在酒馆「扩展」页的 #extensions_settings2（新）或 #extensions_settings（旧）里插入一个可折叠设置块。
+ * 与酒馆原生 inline-drawer 风格一致：inline-drawer / inline-drawer-toggle / inline-drawer-header /
+ * inline-drawer-icon fa-solid fa-circle-chevron-{right,down} / inline-drawer-content。
+ *
+ * 用法：
+ *   const drawer = STPluginKit.createSettingsDrawer({
+ *     id: 'my-plugin-settings',                 // 容器 id，防重
+ *     title: '我的插件',
+ *     storageKey: 'my-plugin.settings-collapsed', // 折叠状态持久化，省略则用内存
+ *     collapsed: false,
+ *     onChange(event) {                         // change 事件（输入框/复选框改动）
+ *       const key = event.target.dataset.setting;
+ *       ...
+ *     },
+ *     onClick(event) { ... },                   // 内容区点击（按钮 data-setting-action）
+ *   });
+ *   drawer.mount([child1, child2]);             // 内容区子节点（每个元素带 data-setting / data-setting-action）
+ *   drawer.setContent([...]);                   // 需要重渲染时
+ *   drawer.destroy();                           // 禁用/卸载时
+ *
+ * 注意：事件在内容区上委托，不要给子节点绑定 onclick；内容区监听器随 replaceChildren 保留。
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+  const HOST_SELECTOR = '#extensions_settings2, #extensions_settings';
+
+  function readCollapsed(key, fallback) {
+    if (!key) return Boolean(fallback);
+    try {
+      const value = global.localStorage.getItem(key);
+      if (value === '1') return true;
+      if (value === '0') return false;
+    } catch { /* ignore */ }
+    return Boolean(fallback);
+  }
+
+  function writeCollapsed(key, value) {
+    if (!key) return;
+    try { global.localStorage.setItem(key, value ? '1' : '0'); } catch { /* ignore */ }
+  }
+
+  function createSettingsDrawer({ id = 'stk-settings', title, storageKey = '', collapsed = false, onChange, onClick } = {}) {
+    let box = null;
+    let expandedContent = null;
+    let toggleEl = null;
+    let iconEl = null;
+    let contentId = `${id}-content`;
+    let state = readCollapsed(storageKey, collapsed);
+
+    function sync() {
+      if (!box) return;
+      box.classList.toggle('stk-settings-collapsed', state);
+      if (expandedContent) {
+        expandedContent.hidden = state;
+        // 酒馆自身样式可能覆盖 [hidden]，同时写 inline display 兜底
+        expandedContent.style.display = state ? 'none' : 'block';
+      }
+      if (iconEl) {
+        iconEl.classList.toggle('fa-circle-chevron-right', state);
+        iconEl.classList.toggle('fa-circle-chevron-down', !state);
+        iconEl.classList.toggle('down', !state);
+        iconEl.classList.toggle('up', false);
+      }
+      toggleEl?.setAttribute('aria-expanded', String(!state));
+    }
+
+    function mount(children = []) {
+      const host = document.querySelector(HOST_SELECTOR);
+      if (!host) return false;
+      box = document.querySelector(`#${id}`);
+      if (!box) {
+        box = K.html('div', { id, class: 'stk-settings' });
+        host.append(box);
+      }
+      box.classList.add('stk-settings', 'inline-drawer');
+      toggleEl = K.html('div', {
+        class: 'inline-drawer-toggle inline-drawer-header stk-settings-toggle',
+        role: 'button',
+        tabindex: '0',
+        'aria-controls': contentId,
+      }, [
+        K.html('b', { text: title }),
+        K.html('div', { class: 'inline-drawer-icon fa-solid fa-circle-chevron-right stk-settings-chevron' }),
+      ]);
+      expandedContent = K.html('div', { id: contentId, class: 'inline-drawer-content stk-settings-content' });
+      iconEl = toggleEl.querySelector('.inline-drawer-icon');
+      box.replaceChildren(toggleEl, expandedContent);
+
+      const toggle = () => {
+        state = !state;
+        sync();
+        writeCollapsed(storageKey, state);
+      };
+      // 酒馆也在 document 上委托点击 inline-drawer-toggle；必须阻止冒泡，否则会被折叠两次/行为错乱
+      toggleEl.addEventListener('click', (event) => {
+        event.stopPropagation();
+        toggle();
+      });
+      toggleEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          toggle();
+        }
+      });
+
+      expandedContent.addEventListener('change', (event) => onChange?.(event));
+      expandedContent.addEventListener('click', (event) => onClick?.(event));
+      sync();
+      setContent(children);
+      return true;
+    }
+
+    function setContent(children = []) {
+      if (!expandedContent) return;
+      expandedContent.replaceChildren(...children.filter(Boolean));
+      sync();
+    }
+
+    function destroy() {
+      box?.remove();
+      box = null;
+      expandedContent = null;
+      toggleEl = null;
+      iconEl = null;
+    }
+
+    return { mount, setContent, destroy, element: () => box, isCollapsed: () => state };
+  }
+
+  K.createSettingsDrawer = createSettingsDrawer;
+})(window);
+
+/* ---- st-plugin-kit/js/history.js ---- */
+/*
+ * 分层历史栈：让手机返回键 / 浏览器后退逐层关闭「子视图 → 详情 → 面板」。
+ * 无依赖。
+ *
+ * 用法：
+ *   const nav = STPluginKit.createHistoryStack({
+ *     onChange(layers) { ... },       // 剩余层数组：[]、['panel']、['panel','detail'] ...
+ *     onExit(fromPopState) { ... },   // 面板已完全关闭；true=系统返回/浏览器后退触发，false=主动 close()
+ *   });
+ *   const unbind = nav.bind();
+ *   nav.push('panel'); nav.push('detail');  // 进入一层
+ *   nav.back();                              // 返回一层（如详情页返回按钮）
+ *   nav.close();                             // 整个关闭（并回滚所有历史记录）
+ *   nav.depth(); nav.list();
+ *
+ * 只处理后退，不支持浏览器「前进」重新打开界面（收益低、状态复杂）。
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+  const STATE_KEY = 'stkHistory';
+
+  function createHistoryStack({ ownerId, onChange, onExit } = {}) {
+    const owner = ownerId || `stk-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const layers = [];
+    let pending = false; // 主动 history.go(-n) 时忽略随之而来的 popstate
+
+    const isOwn = (state) => Boolean(state && state[STATE_KEY] && state.owner === owner);
+    const emit = () => onChange?.([...layers]);
+
+    function push(layer) {
+      const state = { [STATE_KEY]: true, owner, layer, depth: layers.length + 1 };
+      global.history.pushState(state, '', global.location.href);
+      layers.push(layer);
+      emit();
+    }
+
+    function onPopState(event) {
+      if (pending) {
+        pending = false;
+        return;
+      }
+      if (!layers.length) return;
+      const state = event.state;
+      if (!isOwn(state)) {
+        // 退到了不属于本插件的页面历史：直接退出，不再操作 history
+        layers.length = 0;
+        emit();
+        onExit?.(true);
+        return;
+      }
+      const depth = Number(state.depth) || 0;
+      if (depth >= layers.length) return; // 前进或同一层，不处理
+      layers.length = depth;
+      emit();
+    }
+
+    function close() {
+      const depth = layers.length;
+      if (!depth) return;
+      layers.length = 0;
+      emit();
+      onExit?.(false);
+      pending = true;
+      global.history.go(-depth);
+    }
+
+    function back() {
+      if (layers.length) global.history.back();
+    }
+
+    function bind() {
+      global.addEventListener('popstate', onPopState);
+      return () => global.removeEventListener('popstate', onPopState);
+    }
+
+    return {
+      bind,
+      push,
+      back,
+      close,
+      depth: () => layers.length,
+      list: () => [...layers],
+    };
+  }
+
+  K.createHistoryStack = createHistoryStack;
+})(window);
+
+/* ---- st-plugin-kit/js/chat-bridge.js ---- */
+/*
+ * 酒馆聊天输入框桥接：把文本填入聊天输入框 / 发送到当前聊天。
+ * 无依赖。兼容原版 SillyTavern 的 #send_textarea 与 contenteditable 输入框、以及 jQuery 包装对象。
+ *
+ * 用法：
+ *   STPluginKit.fillChatInput('要填入的文本');
+ *   await STPluginKit.sendChatMessage('要发送的文本');
+ */
+(function (global) {
+  'use strict';
+  const K = (global.STPluginKit = global.STPluginKit || {});
+
+  const context = () => global.SillyTavern?.getContext?.() ?? {};
+
+  // 排除隐藏/禁用/本插件自己面板内的输入框（面板里也可能有 textarea）
+  function isUsableChatElement(input, excludeSelector = '') {
+    return input instanceof HTMLElement
+      && input.isConnected
+      && !input.disabled
+      && !input.hidden
+      && !(excludeSelector && input.closest(excludeSelector))
+      && input.getAttribute('aria-hidden') !== 'true'
+      && input.style.display !== 'none'
+      && input.style.visibility !== 'hidden';
+  }
+
+  function getChatInput({ excludeSelector = '' } = {}) {
+    const ctx = context();
+    const candidate = ctx.chatInput?.jquery ? ctx.chatInput[0] : ctx.chatInput;
+    if (isUsableChatElement(candidate, excludeSelector)) return candidate;
+    const selectors = ['#send_textarea', 'textarea[name="send_textarea"]', '[contenteditable="true"]'];
+    for (const selector of selectors) {
+      const found = [...document.querySelectorAll(selector)]
+        .find((el) => isUsableChatElement(el, excludeSelector));
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function dispatchInput(input) {
+    try {
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: null }));
+    } catch {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
+  }
+
+  function fillChatInput(text, options = {}) {
+    const input = getChatInput(options);
+    if (!input) throw new Error('找不到 SillyTavern 消息输入框。');
+    if (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) {
+      // 用原型 setter 写入，绕开框架（Vue/Svelte/jQuery）重写的 value 监听
+      const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (!setter) throw new Error('无法写入 SillyTavern 消息输入框。');
+      setter.call(input, text);
+    } else if (input.isContentEditable || input.getAttribute('contenteditable') === 'true') {
+      input.textContent = text;
+    } else {
+      throw new Error('找不到可编辑的 SillyTavern 消息输入框。');
+    }
+    dispatchInput(input);
+    input.focus();
+  }
+
+  async function sendChatMessage(text, options = {}) {
+    const ctx = context();
+    if (ctx.isGenerating?.()) throw new Error('当前正在生成，请稍后再发送。');
+    if (ctx.chatInput?.send) {
+      await ctx.chatInput.send(text, { forceChId: ctx.chatId });
+      return;
+    }
+    fillChatInput(text, options);
+    const button = document.querySelector('#send_but');
+    if (!button) throw new Error('当前 SillyTavern 版本没有可用的发送接口。');
+    button.click();
+  }
+
+  K.getChatInput = getChatInput;
+  K.fillChatInput = fillChatInput;
+  K.sendChatMessage = sendChatMessage;
+})(window);
+
+
+/* ---- src/app.js ---- */
 (() => {
   'use strict';
 
@@ -33,7 +768,9 @@
   previousInstance?.dispose?.();
   document.querySelectorAll(`#${ROOT_ID}, #${BALL_ID}, #${SETTINGS_ID}, [data-dhft-wand-entry]`).forEach((node) => node.remove());
 
+  // 套件（st-plugin-kit/js/*.js）已打包在本文件开头，这里直接取用
   const K = window.STPluginKit;
+  if (!K?.html) throw new Error('多回复跳转：UI 套件未加载');
   const { html } = K;
 
   const context = () => window.SillyTavern?.getContext?.() ?? {};

@@ -4,6 +4,7 @@
   "private": true,
   "description": "多回复跳转 SillyTavern 插件（由酒馆助手脚本改写）",
   "scripts": {
+    "build": "node scripts/build.mjs",
     "check": "node --check index.js",
     "test": "node test/run.js"
   },
