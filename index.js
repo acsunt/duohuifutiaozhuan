@@ -757,8 +757,8 @@
   ];
   const TAB_KEYS = TABS.map((tab) => tab.key);
   const DEFAULT_TAB = 'fast';
-  const PREVIEW_LINES_VALUES = [1, 2, 3, 4, 5];
-  const DEFAULT_PREVIEW_LINES = 2;
+  const PREVIEW_LINES_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const DEFAULT_PREVIEW_LINES = 7;
   const DEFAULT_SETTINGS = {
     floatingBallEnabled: true,
     magicWandEnabled: true,
@@ -820,7 +820,7 @@
 
   function normalizePreviewLines(value) {
     const n = Number(value);
-    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : DEFAULT_PREVIEW_LINES;
+    return Number.isInteger(n) && n >= 1 && n <= 10 ? n : DEFAULT_PREVIEW_LINES;
   }
 
   function readSettings() {
