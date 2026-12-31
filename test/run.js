@@ -45,6 +45,8 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   check('设置抽屉有两个开关', await page.locator('#dhft-settings input[type=checkbox]').count() === 2);
   check('主题为跟随酒馆（深色）', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-theme-tavern') && !el.classList.contains('stk-tavern-light')));
   check('面板初始隐藏', await page.locator('#dhft-panel').isHidden());
+  const ballSvg = await page.locator('#dhft-floating-ball svg').innerHTML();
+  check('悬浮球使用新的自定义 SVG（多回复卡片+跳转箭头）', ballSvg.includes('<rect') && ballSvg.includes('M21 11h11'), ballSvg);
 
   // 2. 点击悬浮球打开面板
   await page.locator('#dhft-floating-ball').click();
@@ -80,9 +82,47 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.waitForTimeout(150);
   check('预览页列出 4 条回复', await page.locator('.dhft-swipe-card').count() === 4);
   check('预览页高亮当前回复 (初始第 1 条)', await page.locator('.dhft-swipe-card.active').getAttribute('data-index') === '0');
-  const pBox = await page.locator('.dhft-tab-preview').boundingBox();
-  check('预览列表可滚动区域高度充足 (>=440px)', pBox.height >= 440, `h=${pBox.height}`);
+  // --- 预览行数 1~5 + 折叠/展开全文 ---
+  const clampOf = (idx) => page.locator(`.dhft-swipe-card[data-index="${idx}"] .dhft-swipe-text`).evaluate((el) => getComputedStyle(el).webkitLineClamp || getComputedStyle(el).lineClamp);
+  check('默认预览显示 2 行', (await clampOf(1)) === '2', await clampOf(1));
+  check('长回复卡片显示折叠按钮', await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').isVisible());
+  check('短回复卡片不显示折叠按钮', await page.locator('.dhft-swipe-card[data-index="0"] .dhft-expand-btn').isHidden());
+  const compact = await page.evaluate(() => {
+    const t = document.querySelector('.dhft-swipe-card[data-index="1"] .dhft-swipe-text');
+    const cs = getComputedStyle(t);
+    return { h: t.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) };
+  });
+  check('长回复截断为 2 行高度', compact.h <= compact.lh * 2 + 2, JSON.stringify(compact));
   await page.screenshot({ path: path.join(__dirname, 'shot-preview-dark.png') });
+  // 展开全文
+  await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').click();
+  await page.waitForTimeout(150);
+  const expandedInfo = await page.evaluate(() => {
+    const card = document.querySelector('.dhft-swipe-card[data-index="1"]');
+    const t = card.querySelector('.dhft-swipe-text');
+    return { expanded: card.classList.contains('expanded'), clamp: getComputedStyle(t).webkitLineClamp, full: t.scrollHeight <= t.clientHeight + 1, h: t.getBoundingClientRect().height, panelOpen: !document.getElementById('dhft-panel').hidden, up: Boolean(card.querySelector('.dhft-expand-btn i.fa-chevron-up')) };
+  });
+  check('点击折叠按钮展开全文', expandedInfo.expanded && expandedInfo.full && expandedInfo.up, JSON.stringify(expandedInfo));
+  const afterExpand = await page.evaluate(() => ({ open: !document.getElementById('dhft-panel').hidden, swipe: window.SillyTavern.getContext().chat[1].swipe_id, calls: window.__calls.filter((c) => c.fn === 'swipe.to').length }));
+  check('展开不触发跳转（面板仍打开，swipe_id 未变）', afterExpand.open && afterExpand.swipe === 0 && afterExpand.calls === 0, JSON.stringify(afterExpand));
+  await page.screenshot({ path: path.join(__dirname, 'shot-preview-expanded.png') });
+  // 收起
+  await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').click();
+  await page.waitForTimeout(150);
+  check('再次点击收起为 2 行', await page.evaluate(() => { const c = document.querySelector('.dhft-swipe-card[data-index="1"]'); return !c.classList.contains('expanded') && getComputedStyle(c.querySelector('.dhft-swipe-text')).webkitLineClamp === '2'; }));
+  // 在扩展设置里改行数 1~5
+  check('设置里有预览行数选择（1~5）', await page.locator('#dhft-settings select[data-setting="previewLines"] option').count() === 5);
+  for (const n of [1, 3, 5]) {
+    await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption(String(n));
+    await page.waitForTimeout(120);
+    const h = await page.evaluate(() => { const t = document.querySelector('.dhft-swipe-card[data-index="1"] .dhft-swipe-text'); return { clamp: getComputedStyle(t).webkitLineClamp, h: t.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(t).lineHeight) }; });
+    check(`设置为 ${n} 行后卡片按 ${n} 行截断`, h.clamp === String(n) && h.h <= h.lh * n + 2, JSON.stringify(h));
+  }
+  await page.screenshot({ path: path.join(__dirname, 'shot-preview-5lines.png') });
+  const lineH_saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dhft.settings')).previewLines);
+  check('预览行数写入本地设置', lineH_saved === 5, String(lineH_saved));
+  await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption('2');
+  await page.waitForTimeout(100);
 
   // 重新加载后仍停留在上次的 Tab（预览）
   await page.reload();
@@ -134,17 +174,32 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.locator('.dhft-header .stk-menu-item', { hasText: '浅色' }).click();
   await page.waitForTimeout(200);
   check('强制浅色：root 带 stk-theme-light', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-theme-light')));
-  check('强制浅色：面板底色变浅', await page.locator('#dhft-panel').evaluate((el) => getComputedStyle(el).backgroundColor));
+  const panelBg = () => page.locator('#dhft-panel').evaluate((el) => getComputedStyle(el).backgroundImage + ' | ' + getComputedStyle(el).backgroundColor);
+  check('强制浅色：面板底色变浅', (await panelBg()).includes('255, 251, 252'), await panelBg());
   await page.screenshot({ path: path.join(__dirname, 'shot-preview-light.png') });
-  // 酒馆切到浅色主题，模式「跟随酒馆」
+  // 深色 vs 跟随酒馆（酒馆深色）：两者效果应不同
+  await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
+  await page.locator('.dhft-header .stk-menu-item', { hasText: '深色' }).click();
+  await page.waitForTimeout(150);
+  const darkBg = await panelBg();
+  const darkTitle = await page.locator('.dhft-title').evaluate((el) => getComputedStyle(el).color);
+  await page.screenshot({ path: path.join(__dirname, 'shot-preview-forced-dark.png') });
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '跟随酒馆' }).click();
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(150);
+  const tavernDarkBg = await panelBg();
+  check('跟随酒馆(酒馆深色) 与 强制深色 面板底色不同', darkBg !== tavernDarkBg, `dark=${darkBg} | tavern=${tavernDarkBg}`);
+  check('跟随酒馆(酒馆深色) 面板底色取自酒馆主题色', tavernDarkBg.includes('33, 30, 36'), tavernDarkBg);
+  await page.screenshot({ path: path.join(__dirname, 'shot-preview-tavern-dark.png') });
+  // 酒馆切到浅色主题，模式「跟随酒馆」：面板应换成酒馆浅色（带暖色的 250,240,228）而不是固定的浅色
   await page.evaluate(() => { document.body.classList.add('light'); window.dispatchEvent(new Event('theme-updated')); });
   await page.waitForTimeout(150);
   check('跟随酒馆 + 酒馆浅色 => stk-tavern-light', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-tavern-light')));
-  const lightBg = await page.locator('#dhft-panel').evaluate((el) => getComputedStyle(el).backgroundImage || getComputedStyle(el).backgroundColor);
-  check('面板跟随变为浅色渐变', lightBg.includes('rgb(255, 251, 252)'), lightBg);
+  const lightBg = await panelBg();
+  check('面板跟随酒馆浅色主题色（250,240,228 系）', lightBg.includes('250, 240, 228') && lightBg.includes('253, 248, 242') && lightBg.includes('252, 245, 236'), lightBg);
+  const tavernTitle = await page.locator('.dhft-title').evaluate((el) => getComputedStyle(el).color);
+  check('跟随酒馆浅色标题颜色来自酒馆正文色', tavernTitle === 'rgb(36, 34, 38)', tavernTitle);
+  check('深色与跟随酒馆(浅色)标题色不同', darkTitle !== tavernTitle);
   await page.screenshot({ path: path.join(__dirname, 'shot-preview-tavern-light.png') });
   await page.evaluate(() => { document.body.classList.remove('light'); window.dispatchEvent(new Event('theme-updated')); });
   await page.waitForTimeout(150);

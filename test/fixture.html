@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="https://testingcf.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css">
 <style>
   :root { --SmartThemeBodyColor: rgb(238,238,238); --SmartThemeQuoteColor: rgb(170,170,170); --SmartThemeBorderColor: rgba(255,255,255,.2); --SmartThemeEmColor: rgb(126,182,255); --SmartThemeBlurTintColor: rgb(34,34,34); }
-  body { background: #1e1e22; color: #eee; margin: 0; font-family: sans-serif; }
-  body.light { --SmartThemeBodyColor: rgb(36,34,38); --SmartThemeQuoteColor: rgb(102,96,106); --SmartThemeBorderColor: rgba(0,0,0,.18); --SmartThemeEmColor: rgb(47,111,222); --SmartThemeBlurTintColor: rgb(244,243,240); background: #f4f3f1; color: #242226; }
+  body { background: #1e1e22; color: #eee; margin: 0; font-family: sans-serif; --SmartThemeBodyColor: rgb(238,238,238); --SmartThemeQuoteColor: rgb(170,170,170); --SmartThemeBorderColor: rgba(255,255,255,.2); --SmartThemeEmColor: rgb(126,182,255); --SmartThemeBlurTintColor: rgb(33,30,36); }
+  body.light { --SmartThemeBodyColor: rgb(36,34,38); --SmartThemeQuoteColor: rgb(102,96,106); --SmartThemeBorderColor: rgba(0,0,0,.18); --SmartThemeEmColor: rgb(200,80,40); --SmartThemeBlurTintColor: rgb(250,240,228); background: #f7efe2; color: #242226; }
   /* 模拟酒馆全局按钮样式，检验面板内按钮不被染色 */
   button { background: #444; color: #ccc; border: 1px solid #666; text-transform: uppercase; padding: 10px 14px; margin: 4px; }
   input { background: #333; color: #ddd; border: 1px solid #555; }
@@ -25,7 +25,7 @@
       { is_user: true, mes: 'hello', swipes: [] },
       {
         is_user: false, name: 'AI', mes: 'reply one', swipe_id: 0,
-        swipes: ['reply one <b>bold</b>', 'reply two 第二个回复', 'reply three 第三个回复', 'reply four 第四个回复'],
+        swipes: ['reply one <b>bold</b>', 'reply two 第二个回复 ' + '这是一段很长的备用回复内容，用来测试多行预览的截断与展开全文的功能。'.repeat(9), 'reply three 第三个回复', 'reply four 第四个回复'],
         swipe_info: [0,1,2,3].map(i => ({ send_date: 'd'+i, extra: { idx: i } })),
         extra: { idx: 0 },
       },

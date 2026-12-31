@@ -502,7 +502,7 @@
 .dhft-preview-box {
   position: relative;
   margin-top: 6px;
-  padding: 20px 22px 20px 24px;
+  padding: 16px 12px 16px 24px;
   border: 1px solid var(--dhft-card-border);
   border-radius: 18px;
   background: var(--dhft-card-bg);
@@ -527,7 +527,7 @@
 .dhft-tab-preview {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   max-height: min(60vh, 560px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -540,17 +540,19 @@
   border-radius: 6px;
   background: var(--dhft-scrollbar);
 }
+/* 预览卡片：编号做成紧凑的左侧标签，正文多行截断（行数由 --dhft-preview-lines 控制） */
 .dhft-panel .dhft-swipe-card {
+  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
   flex-shrink: 0;
   margin: 0 !important;
-  padding: 16px 18px !important;
+  padding: 13px 12px 13px 16px !important;
   box-sizing: border-box;
   border: 1px solid var(--dhft-card-border) !important;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--dhft-card-bg) !important;
   color: var(--dhft-text) !important;
   font-family: inherit;
@@ -571,19 +573,28 @@
   border-color: var(--dhft-active-border) !important;
   background: var(--dhft-active-bg) !important;
 }
+.dhft-panel .dhft-swipe-card:focus-visible {
+  outline: 1px solid var(--dhft-active-border);
+  outline-offset: -1px;
+}
+/* 编号标签：紧凑圆角小标签，不再使用占位的大圆 */
 .dhft-swipe-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  min-width: 24px;
+  height: 22px;
   flex-shrink: 0;
-  margin-top: 1px;
-  border-radius: 50%;
+  margin-top: 0.05em;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 7px;
   background: var(--dhft-badge-bg);
   color: var(--dhft-badge-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   transition: background 0.25s, color 0.25s;
 }
 .dhft-panel .dhft-swipe-card:hover .dhft-swipe-badge {
@@ -593,21 +604,79 @@
 .dhft-swipe-badge.active {
   background: var(--dhft-badge-active-bg);
   color: var(--dhft-badge-active-text);
-  box-shadow: 0 3px 8px rgba(251, 113, 133, 0.4);
 }
 .dhft-swipe-text {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--dhft-text) !important;
   word-break: break-word;
+  white-space: pre-wrap;
   transition: color 0.2s;
 }
 .dhft-swipe-text.active {
   font-weight: 500;
   color: var(--dhft-active-text) !important;
 }
+
+/* 行数截断：预览页卡片与编号页预览框共用 --dhft-preview-lines（1~5） */
+.dhft-preview-text,
+.dhft-swipe-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dhft-swipe-text.clamped,
+.dhft-preview-text.clamped {
+  -webkit-line-clamp: var(--dhft-preview-lines, 2);
+  line-clamp: var(--dhft-preview-lines, 2);
+}
+.dhft-preview-box.expanded .dhft-preview-text,
+.dhft-swipe-card.expanded .dhft-swipe-text {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  display: block;
+  overflow: visible;
+}
+
+/* 折叠 / 展开按钮：悬在卡片右下角的小三角按钮 */
+.dhft-panel .dhft-expand-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box;
+  border: 1px solid var(--dhft-card-border) !important;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--dhft-panel-solid) 82%, transparent) !important;
+  color: var(--dhft-muted) !important;
+  font-size: 11px;
+  line-height: 1;
+  text-transform: none;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.15s;
+}
+.dhft-panel .dhft-expand-btn[hidden] { display: none !important; }
+.dhft-panel .dhft-expand-btn:hover,
+.dhft-panel .dhft-expand-btn:focus-visible {
+  color: var(--dhft-tab-active-text) !important;
+  border-color: var(--dhft-active-border) !important;
+  background: var(--dhft-card-hover) !important;
+}
+.dhft-panel .dhft-expand-btn:active { transform: scale(0.92); }
+/* 有展开按钮时给正文右侧留出一点位置，避免最后一行被按钮压住 */
+.dhft-swipe-card .dhft-swipe-text,
+.dhft-preview-box .dhft-preview-text { padding-right: 30px; }
 
 /* ---------- 10. 底部栏 ---------- */
 .dhft-footer {
@@ -674,6 +743,17 @@
   cursor: pointer;
 }
 .stk-settings .dhft-setting-label > span { flex: 1; }
+.stk-settings .dhft-lines-select {
+  min-width: 84px;
+  margin: 0 !important;
+  padding: 4px 8px;
+  border: 1px solid var(--dhft-card-border);
+  border-radius: 8px;
+  background: var(--dhft-input-bg);
+  color: var(--dhft-text);
+  font: inherit;
+  cursor: pointer;
+}
 .stk-settings .dhft-settings-hint {
   margin: 0;
   font-size: 12px;

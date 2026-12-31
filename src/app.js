@@ -22,12 +22,15 @@
   ];
   const TAB_KEYS = TABS.map((tab) => tab.key);
   const DEFAULT_TAB = 'fast';
-  const PREVIEW_LIMIT = 100;
+  const PREVIEW_LINES_VALUES = [1, 2, 3, 4, 5];
+  const DEFAULT_PREVIEW_LINES = 2;
   const DEFAULT_SETTINGS = {
     floatingBallEnabled: true,
     magicWandEnabled: true,
+    previewLines: DEFAULT_PREVIEW_LINES,
   };
-  const BALL_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 28.8 16.2 41 17.3 31.8 25.3 34.6 37.2 24 31 13.4 37.2 16.2 25.3 7 17.3 19.2 16.2Z"/><path d="M18 21h12M18 26h8"/></svg>';
+  // 悬浮球图标：三张叠放的回复卡片，最上面一张带跳转箭头（多回复 + 跳转）
+  const BALL_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="31" width="34" height="10" rx="5"/><rect x="11" y="18.5" width="30" height="10" rx="5"/><rect x="15" y="6" width="26" height="10" rx="5"/><path d="M21 11h11M28 7.5 31.5 11 28 14.5"/></svg>';
 
   const previousInstance = window.DuoHuiFuTiaoZhuan;
   previousInstance?.dispose?.();
@@ -60,6 +63,8 @@
   let activeTab = readStoredTab();
   let inputNumber = '';
   let inputError = '';
+  const expandedSwipes = new Set();
+  let numberPreviewExpanded = false;
 
   // ============================================================
   // 本地存储：设置 / Tab
@@ -78,11 +83,17 @@
     try { storage?.setItem(key, JSON.stringify(value)); } catch { /* 存储不可用时仅本次生效 */ }
   }
 
+  function normalizePreviewLines(value) {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : DEFAULT_PREVIEW_LINES;
+  }
+
   function readSettings() {
     const stored = readJson(SETTINGS_KEY, {});
     return {
       floatingBallEnabled: stored?.floatingBallEnabled !== false,
       magicWandEnabled: stored?.magicWandEnabled !== false,
+      previewLines: normalizePreviewLines(stored?.previewLines),
     };
   }
 
@@ -224,24 +235,93 @@
 
   // ============================================================
   // 主题：交给 STPluginKit（跟随酒馆 / 深色 / 浅色，监听 theme-updated）
+  // 「跟随酒馆」时额外把酒馆主题的底色/文字/强调色映射到面板变量上，
+  // 这样和固定的「深色」模式有明确区别（深色是中性石墨色 + 蓝色强调）。
   // ============================================================
+  const TAVERN_VARS = [
+    '--dhft-panel-solid', '--dhft-panel-top', '--dhft-panel-bottom',
+    '--dhft-title', '--dhft-text', '--dhft-muted',
+    '--dhft-tab-active-text', '--dhft-active-border', '--dhft-active-bg', '--dhft-active-text',
+  ];
+
+  function parseColor(value) {
+    const text = String(value || '').trim();
+    const rgb = text.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/i);
+    if (rgb) return { r: +rgb[1], g: +rgb[2], b: +rgb[3], a: rgb[4] === undefined ? 1 : +rgb[4] };
+    const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const raw = hex[1].length === 3 ? hex[1].split('').map((ch) => `${ch}${ch}`).join('') : hex[1];
+      return { r: parseInt(raw.slice(0, 2), 16), g: parseInt(raw.slice(2, 4), 16), b: parseInt(raw.slice(4, 6), 16), a: 1 };
+    }
+    return null;
+  }
+
+  const mixColor = (a, b, t) => ({ r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: 1 });
+  const overColor = (fg, bg) => ({
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a),
+    a: 1,
+  });
+  const rgbString = (c) => `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
+  const rgbaString = (c, alpha) => `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${alpha})`;
+  const WHITE = { r: 255, g: 255, b: 255, a: 1 };
+  const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+
+  function applyTavernVars(enabled) {
+    const hosts = [overlay?.root, drawer?.element()].filter(Boolean);
+    if (!hosts.length) return;
+    if (!enabled) {
+      hosts.forEach((host) => TAVERN_VARS.forEach((name) => host.style.removeProperty(name)));
+      return;
+    }
+    let styles;
+    try { styles = window.getComputedStyle(document.body); } catch { return; }
+    const isLight = Boolean(K.isTavernLightTheme?.());
+    const bodyColor = parseColor(styles.color) || (isLight ? { r: 36, g: 34, b: 38, a: 1 } : { r: 238, g: 238, b: 238, a: 1 });
+    const pageBg = parseColor(styles.backgroundColor) || (isLight ? WHITE : { r: 30, g: 30, b: 34, a: 1 });
+    const tintRaw = parseColor(styles.getPropertyValue('--SmartThemeBlurTintColor')) || bodyColor;
+    const tint = overColor(tintRaw, overColor(pageBg, isLight ? WHITE : BLACK));
+    const body = overColor(bodyColor, tint);
+    const quote = parseColor(styles.getPropertyValue('--SmartThemeQuoteColor'));
+    const em = parseColor(styles.getPropertyValue('--SmartThemeEmColor'));
+
+    const vars = {
+      '--dhft-panel-solid': rgbString(tint),
+      '--dhft-panel-top': rgbString(mixColor(tint, WHITE, isLight ? 0.5 : 0.05)),
+      '--dhft-panel-bottom': rgbString(mixColor(tint, isLight ? WHITE : BLACK, isLight ? 0.3 : 0.14)),
+      '--dhft-title': rgbString(body),
+      '--dhft-text': rgbString(mixColor(body, tint, 0.18)),
+    };
+    if (quote) vars['--dhft-muted'] = rgbString(overColor(quote, tint));
+    if (em) {
+      const accent = overColor(em, tint);
+      vars['--dhft-tab-active-text'] = rgbString(accent);
+      vars['--dhft-active-border'] = rgbaString(accent, 0.55);
+      vars['--dhft-active-bg'] = rgbaString(accent, isLight ? 0.1 : 0.16);
+      vars['--dhft-active-text'] = rgbString(mixColor(accent, isLight ? BLACK : WHITE, 0.55));
+    }
+    hosts.forEach((host) => Object.entries(vars).forEach(([name, value]) => host.style.setProperty(name, value)));
+  }
+
   function applyTheme() {
+    const mode = theme?.mode?.() || 'tavern';
+    applyTavernVars(mode === 'tavern');
     theme?.apply?.();
   }
 
   // ============================================================
   // 面板渲染
   // ============================================================
-  function previewText(text) {
-    const cleaned = String(text ?? '').replace(/<[^>]*>/g, '').trim();
-    return cleaned.length > PREVIEW_LIMIT ? `${cleaned.slice(0, PREVIEW_LIMIT)}…` : cleaned;
+  function plainText(text) {
+    return String(text ?? '').replace(/<[^>]*>/g, '').trim();
   }
 
   function selectedPreview(swipes) {
     if (!inputNumber) return '';
     const n = Number(inputNumber);
     if (!Number.isInteger(n) || n < 1 || n > swipes.length) return '';
-    return previewText(swipes[n - 1]);
+    return plainText(swipes[n - 1]);
   }
 
   function renderHeader() {
@@ -302,11 +382,31 @@
     ]);
   }
 
+  function expandButton(expanded, label) {
+    return html('button', {
+      class: `dhft-expand-btn${expanded ? ' expanded' : ''}`,
+      type: 'button',
+      'data-expand': label,
+      'aria-expanded': String(expanded),
+      'aria-label': expanded ? '收起' : '展开全文',
+      title: expanded ? '收起' : '展开全文',
+      hidden: true,
+      onclick: (event) => {
+        event.stopPropagation();
+        toggleExpand(label);
+      },
+      onkeydown: (event) => event.stopPropagation(),
+      onpointerdown: (event) => event.stopPropagation(),
+    }, [html('i', { class: `fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`, 'aria-hidden': 'true' })]);
+  }
+
   function previewBoxNode(preview) {
     if (!preview) return null;
-    return html('div', { class: 'dhft-preview-box' }, [
+    const expanded = numberPreviewExpanded;
+    return html('div', { class: `dhft-preview-box${expanded ? ' expanded' : ''}`, 'data-clamp-holder': 'number' }, [
       html('div', { class: 'dhft-quote-mark', 'aria-hidden': 'true', text: '"' }),
-      html('span', { text: preview }),
+      html('span', { class: `dhft-preview-text${expanded ? '' : ' clamped'}`, 'data-clamp': 'number', text: preview }),
+      expandButton(expanded, 'number'),
     ]);
   }
 
@@ -325,6 +425,7 @@
           oninput: (event) => {
             inputNumber = event.target.value;
             inputError = '';
+            numberPreviewExpanded = false;
             updateNumberFeedback(swipes);
           },
           onkeydown: (event) => {
@@ -349,6 +450,7 @@
     if (region) {
       const box = previewBoxNode(selectedPreview(swipes));
       region.replaceChildren(...(box ? [box] : []));
+      refreshClampState(region);
     }
     overlay.panel.querySelector('.dhft-num-input')?.classList.toggle('error', Boolean(inputError));
   }
@@ -363,17 +465,84 @@
     }
     return html('div', { class: 'dhft-tab-content dhft-tab-preview' }, swipes.map((swipe, index) => {
       const active = index === current;
-      return html('button', {
-        class: `dhft-swipe-card${active ? ' active' : ''}`,
-        type: 'button',
+      const expanded = expandedSwipes.has(0);
+      const key = String(index);
+      return html('div', {
+        class: `dhft-swipe-card${active ? ' active' : ''}${expanded ? ' expanded' : ''}`,
+        role: 'button',
+        tabindex: '0',
         'data-index': index,
+        'data-clamp-holder': key,
         'aria-current': active ? 'true' : null,
         onclick: () => handleJump(index),
+        onkeydown: (event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            handleJump(index);
+          }
+        },
       }, [
         html('span', { class: `dhft-swipe-badge${active ? ' active' : ''}`, text: String(index + 1) }),
-        html('span', { class: `dhft-swipe-text${active ? ' active' : ''}`, text: previewText(swipe) }),
+        html('span', { class: `dhft-swipe-text${active ? ' active' : ''}${expanded ? '' : ' clamped'}`, 'data-clamp': key, text: plainText(swipe) }),
+        expandButton(expanded, key),
       ]);
     }));
+  }
+
+  // 按「预览显示行数」判断哪些卡片/预览框被截断：只有被截断或已展开的才显示折叠按钮
+  function refreshClampState(scope) {
+    const rootEl = scope || overlay?.panel;
+    if (!rootEl) return;
+    const limit = normalizePreviewLines(settings.previewLines);
+    rootEl.querySelectorAll('[data-clamp]').forEach((text) => {
+      const holder = text.closest('[data-clamp-holder]');
+      const btn = holder?.querySelector('[data-expand]');
+      if (!btn || !holder) return;
+      const expanded = holder.classList.contains('expanded');
+      const wasClamped = text.classList.contains('clamped');
+      // 先去掉截断量出全文高度：只有超过设定行数的卡片才需要折叠/展开按钮
+      text.classList.remove('clamped');
+      const lineHeight = parseFloat(getComputedStyle(text).lineHeight) || 24;
+      const fullHeight = text.scrollHeight;
+      if (!expanded && wasClamped) text.classList.add('clamped');
+      btn.hidden = !(fullHeight > lineHeight * limit + 2);
+    });
+  }
+
+  function toggleExpand(key) {
+    if (key === 'number') {
+      numberPreviewExpanded = !numberPreviewExpanded;
+      const region = overlay?.panel.querySelector('.dhft-preview-region');
+      const data = readLastAiMessage();
+      const box = previewBoxNode(selectedPreview(data?.swipes ?? []));
+      if (region) {
+        region.replaceChildren(...(box ? [box] : []));
+        refreshClampState(region);
+      }
+      return;
+    }
+    // 预览页的每张卡片共用同一个展开状态：展开/收起的是「全文预览」，所有卡片一起变化
+    const expanded = !expandedSwipes.has(0);
+    expandedSwipes.clear();
+    if (expanded) expandedSwipes.add(0);
+    const list = overlay?.panel.querySelector('.dhft-tab-preview');
+    if (!list) return;
+    list.querySelectorAll('.dhft-swipe-card').forEach((card) => {
+      card.classList.toggle('expanded', expanded);
+      const text = card.querySelector('[data-clamp]');
+      text?.classList.toggle('clamped', !expanded);
+      const btn = card.querySelector('[data-expand]');
+      if (btn) {
+        btn.classList.toggle('expanded', expanded);
+        btn.setAttribute('aria-expanded', String(expanded));
+        btn.setAttribute('aria-label', expanded ? '收起' : '展开全文');
+        btn.title = expanded ? '收起' : '展开全文';
+        const icon = btn.querySelector('i');
+        if (icon) icon.className = `fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`;
+      }
+    });
+    refreshClampState(list);
   }
 
   function renderFooter(data) {
@@ -388,6 +557,7 @@
 
   function render() {
     if (!overlay) return;
+    overlay.panel.style.setProperty('--dhft-preview-lines', String(normalizePreviewLines(settings.previewLines)));
     applyTheme();
     const scrollTop = overlay.panel.querySelector('.dhft-tab-preview')?.scrollTop ?? 0;
     const data = readLastAiMessage();
@@ -404,6 +574,7 @@
     );
     const list = overlay.panel.querySelector('.dhft-tab-preview');
     if (list && scrollTop) list.scrollTop = Math.min(scrollTop, Math.max(0, list.scrollHeight - list.clientHeight));
+    refreshClampState(overlay.panel);
     if (activeTab === 'number') overlay.panel.querySelector('.dhft-num-input')?.focus({ preventScroll: true });
   }
 
@@ -514,10 +685,22 @@
     ]);
   }
 
+  function previewLinesControl() {
+    return html('label', { class: 'stk-setting-label dhft-setting-label dhft-lines-setting' }, [
+      html('span', { text: '预览显示行数' }),
+      html('select', { class: 'dhft-lines-select', 'data-setting': 'previewLines', 'aria-label': '预览显示行数' }, PREVIEW_LINES_VALUES.map((n) => html('option', {
+        value: String(n),
+        selected: Number(settings.previewLines) === n,
+        text: `${n} 行`,
+      }))),
+    ]);
+  }
+
   function renderSettings() {
     drawer.mount([
       settingsToggle('floatingBallEnabled', '显示悬浮球入口'),
       settingsToggle('magicWandEnabled', '显示魔法棒入口（扩展列表）'),
+      previewLinesControl(),
       html('p', { class: 'dhft-settings-hint', text: '修改后立即生效，下次打开酒馆仍保留。' }),
     ]);
     applyTheme();
@@ -526,6 +709,12 @@
   function handleSettingsChange(event) {
     const key = event.target?.dataset?.setting;
     if (!key || !(key in DEFAULT_SETTINGS)) return;
+    if (key === 'previewLines') {
+      settings.previewLines = normalizePreviewLines(event.target.value);
+      saveSettings();
+      if (overlay && !overlay.panel.hidden) render();
+      return;
+    }
     settings[key] = Boolean(event.target.checked);
     saveSettings();
     syncEntryPoints();
@@ -551,6 +740,10 @@
 
     theme = K.createTheme({ storageKey: THEME_KEY, defaultMode: 'tavern' });
     listeners.push(theme.bind());
+    // 酒馆切换主题时重新映射跟随色（theme.bind 只更新 class）
+    const onThemeUpdated = () => applyTheme();
+    window.addEventListener('theme-updated', onThemeUpdated);
+    listeners.push(() => window.removeEventListener('theme-updated', onThemeUpdated));
 
     ball = K.createFloatingBall({
       id: BALL_ID,
