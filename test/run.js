@@ -122,9 +122,9 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.locator('.dhft-header .stk-menu-wrap .stk-icon-button').click();
   await page.locator('.dhft-header .stk-menu-item', { hasText: '跟随酒馆' }).click();
   await page.waitForTimeout(150);
-  // --- 预览行数 1~5 + 折叠/展开全文 ---
+  // --- 预览行数 1~10 + 折叠/展开全文 ---
   const clampOf = (idx) => page.locator(`.dhft-swipe-card[data-index="${idx}"] .dhft-swipe-text`).evaluate((el) => getComputedStyle(el).webkitLineClamp || getComputedStyle(el).lineClamp);
-  check('默认预览显示 2 行', (await clampOf(1)) === '2', await clampOf(1));
+  check('默认预览显示 7 行', (await clampOf(1)) === '7', await clampOf(1));
   check('长回复卡片显示折叠按钮', await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').isVisible());
   check('短回复卡片不显示折叠按钮', await page.locator('.dhft-swipe-card[data-index="0"] .dhft-expand-btn').isHidden());
   const compact = await page.evaluate(() => {
@@ -132,7 +132,7 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
     const cs = getComputedStyle(t);
     return { h: t.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) };
   });
-  check('长回复截断为 2 行高度', compact.h <= compact.lh * 2 + 2, JSON.stringify(compact));
+  check('长回复截断为 7 行高度', compact.h <= compact.lh * 7 + 2 && compact.h > compact.lh * 6, JSON.stringify(compact));
   await page.screenshot({ path: path.join(__dirname, 'shot-preview-dark.png') });
   // 展开全文
   await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').click();
@@ -149,9 +149,10 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   // 收起
   await page.locator('.dhft-swipe-card[data-index="1"] .dhft-expand-btn').click();
   await page.waitForTimeout(150);
-  check('再次点击收起为 2 行', await page.evaluate(() => { const c = document.querySelector('.dhft-swipe-card[data-index="1"]'); return !c.classList.contains('expanded') && getComputedStyle(c.querySelector('.dhft-swipe-text')).webkitLineClamp === '2'; }));
-  // 在扩展设置里改行数 1~5
-  check('设置里有预览行数选择（1~5）', await page.locator('#dhft-settings select[data-setting="previewLines"] option').count() === 5);
+  check('再次点击收起为 7 行', await page.evaluate(() => { const c = document.querySelector('.dhft-swipe-card[data-index="1"]'); return !c.classList.contains('expanded') && getComputedStyle(c.querySelector('.dhft-swipe-text')).webkitLineClamp === '7'; }));
+  // 在扩展设置里改行数 1~10
+  const lineOptions = await page.locator('#dhft-settings select[data-setting="previewLines"] option').allTextContents();
+  check('设置里有预览行数选择（1~10）', lineOptions.length === 10 && lineOptions[0] === '1 行' && lineOptions[9] === '10 行', lineOptions.join(','));
   const linesRow = await page.evaluate(() => {
     const label = document.querySelector('#dhft-settings .dhft-lines-setting');
     const span = label.querySelector('span');
@@ -176,7 +177,7 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   });
   check('编号在卡片内左侧仅几个像素（不再单独占一列）', layout.badgeLeft - layout.cardLeft <= 16 && layout.badgeH <= 20, JSON.stringify(layout));
   check('正文左边距贴近卡片左侧且右侧留白很小', layout.textLeft - layout.cardLeft <= 16 && layout.cardRight - layout.textRight <= 24, JSON.stringify(layout));
-  for (const n of [1, 3, 5]) {
+  for (const n of [1, 4, 10]) {
     await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption(String(n));
     await page.waitForTimeout(120);
     const h = await page.evaluate(() => { const t = document.querySelector('.dhft-swipe-card[data-index="1"] .dhft-swipe-text'); return { clamp: getComputedStyle(t).webkitLineClamp, h: t.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(t).lineHeight) }; });
@@ -184,8 +185,8 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   }
   await page.screenshot({ path: path.join(__dirname, 'shot-preview-5lines.png') });
   const lineH_saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dhft.settings')).previewLines);
-  check('预览行数写入本地设置', lineH_saved === 5, String(lineH_saved));
-  await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption('2');
+  check('预览行数写入本地设置', lineH_saved === 10, String(lineH_saved));
+  await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption('7');
   await page.waitForTimeout(100);
 
   // 重新加载后仍停留在上次的 Tab（预览）
@@ -379,7 +380,7 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
     wandCount: document.querySelectorAll('#extensionsMenu [data-dhft-wand-entry]').length,
   }));
   check('清空缓存：删除了本插件全部 localStorage 键', keysBefore.length >= 3 && cleared.keys.length === 0, `before=${keysBefore.join(',')} after=${cleared.keys.join(',')}`);
-  check('清空缓存：回到默认 Tab/主题/预览行数', cleared.tab === 'fast' && cleared.themeLight && cleared.lines === '2', JSON.stringify(cleared));
+  check('清空缓存：回到默认 Tab/主题/预览行数', cleared.tab === 'fast' && cleared.themeLight && cleared.lines === '7', JSON.stringify(cleared));
   check('清空缓存：给出成功提示且面板、悬浮球、魔法棒仍在', cleared.toast.includes('已清空本地缓存') && cleared.panelOpen && cleared.ballCount === 1 && cleared.wandCount === 1, JSON.stringify(cleared));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
