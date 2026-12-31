@@ -662,9 +662,17 @@
   align-items: center;
   gap: 8px;
 }
-.dhft-panel .dhft-reader-arrow {
+.dhft-panel .dhft-reader-arrow,
+.dhft-panel .dhft-reader-back {
   width: 34px;
   padding: 0 !important;
+}
+.dhft-reader-pager .dhft-reader-jump { padding: 0 12px !important; }
+.dhft-panel .dhft-reader-jump.is-current {
+  border-color: var(--dhft-active-border) !important;
+  background: var(--dhft-active-bg) !important;
+  color: var(--dhft-tab-active-text) !important;
+  opacity: 1;
 }
 .dhft-reader-page {
   min-width: 78px;
@@ -850,6 +858,9 @@
     max-height: calc(100dvh - 250px);
   }
   .dhft-panel .dhft-pill-btn { height: 32px; padding: 0 10px !important; font-size: 12px; }
-  .dhft-panel .dhft-reader-arrow { width: 32px; padding: 0 !important; }
+  .dhft-panel .dhft-reader-arrow,
+  .dhft-panel .dhft-reader-back { width: 32px; padding: 0 !important; }
+  .dhft-reader-pager { gap: 4px; }
+  .dhft-reader-pager .dhft-reader-jump { padding: 0 8px !important; }
   .dhft-reader-page { min-width: 66px; }
 }

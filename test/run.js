@@ -216,13 +216,18 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
     panelOpen: !document.getElementById('dhft-panel').hidden,
     activeBadge: Boolean(document.querySelector('.dhft-reader-current')),
     pagerOrder: [...document.querySelectorAll('.dhft-reader-pager > *')].map((el) => el.getAttribute('data-action') || el.className.split(' ')[0]),
+    jumpInPager: document.querySelector('[data-action="reader-jump"]')?.parentElement?.classList.contains('dhft-reader-pager'),
+    jumpAfterLast: (() => { const j = document.querySelector('[data-action="reader-jump"]'); const l = document.querySelector('[data-action="reader-last"]'); return Boolean(j && l && (l.compareDocumentPosition(j) & Node.DOCUMENT_POSITION_FOLLOWING) && j.parentElement === l.parentElement && j.getBoundingClientRect().left >= l.getBoundingClientRect().right - 1); })(),
+    back: (() => { const b = document.querySelector('[data-action="reader-back"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), aria: b.getAttribute('aria-label'), w: r.width, h: r.height, icon: Boolean(b.querySelector('i.fa-arrow-left')) }; })(),
   }));
   let rs = await readerState();
   const expected = await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipes.map((t) => t.replace(/<[^>]*>/g, '').trim()));
   check('点击后进入全文查看（列表被整篇内容替换）', rs.open && !rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list }));
   check('默认从当前回复开始：第 1 / 4 篇', rs.page === '第 1 / 4 篇' && rs.idx === '0' && rs.text === expected[0], `${rs.page} idx=${rs.idx}`);
-  check('翻页按钮顺序：第一篇 | 上一篇 | 第 x/N 篇 | 下一篇 | 最后一篇', JSON.stringify(rs.pagerOrder) === JSON.stringify(['reader-first', 'reader-prev', 'dhft-reader-page', 'reader-next', 'reader-last']), JSON.stringify(rs.pagerOrder));
-  check('第一篇时：第一篇/上一篇/跳转禁用，下一篇/最后一篇可用', rs.firstDisabled === true && rs.prevDisabled === true && rs.nextDisabled === false && rs.lastDisabled === false && rs.jumpDisabled === true && rs.activeBadge, JSON.stringify({ f: rs.firstDisabled, p: rs.prevDisabled, n: rs.nextDisabled, l: rs.lastDisabled, j: rs.jumpDisabled }));
+  check('按钮顺序：第一篇 | 上一篇 | 第 x/N 篇 | 下一篇 | 最后一篇 | 跳转到这篇', JSON.stringify(rs.pagerOrder) === JSON.stringify(['reader-first', 'reader-prev', 'dhft-reader-page', 'reader-next', 'reader-last', 'reader-jump']), JSON.stringify(rs.pagerOrder));
+  check('「跳转到这篇」位于「最后一篇」右侧（同一行）', rs.jumpInPager === true && rs.jumpAfterLast === true, JSON.stringify({ inPager: rs.jumpInPager, after: rs.jumpAfterLast }));
+  check('「返回列表」简化为纯图标按钮（无文字）', rs.back && rs.back.text === '' && rs.back.aria === '返回列表' && rs.back.icon && Math.abs(rs.back.w - rs.back.h) < 2, JSON.stringify(rs.back));
+  check('第一篇（当前回复）：第一篇/上一篇禁用，下一篇/最后一篇可用，跳转按钮仍可点', rs.firstDisabled === true && rs.prevDisabled === true && rs.nextDisabled === false && rs.lastDisabled === false && rs.jumpDisabled === false && rs.jumpText.includes('当前回复') && rs.activeBadge, JSON.stringify({ f: rs.firstDisabled, p: rs.prevDisabled, n: rs.nextDisabled, l: rs.lastDisabled, jD: rs.jumpDisabled, t: rs.jumpText }));
   await page.screenshot({ path: path.join(__dirname, 'shot-reader-dark.png') });
   await page.locator('[data-action="reader-next"]').click();
   await page.waitForTimeout(150);
@@ -240,6 +245,16 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   await page.waitForTimeout(150);
   rs = await readerState();
   check('点「第一篇」回到第 1 / 4 篇，第一篇/上一篇禁用', rs.page === '第 1 / 4 篇' && rs.firstDisabled === true && rs.prevDisabled === true && rs.lastDisabled === false && rs.nextDisabled === false, rs.page);
+  // 当前篇（第 1 篇 = 当前回复）点「当前回复」按钮：关闭面板回到聊天，不重复 swipe
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await page.locator('[data-action="reader-jump"]').click();
+  await page.waitForTimeout(250);
+  const curJump = await page.evaluate(() => ({ open: !document.getElementById('dhft-panel').hidden, calls: window.__calls.filter((c) => c.fn === 'swipe.to').length, toast: window.__calls.find((c) => c.fn === 'toastr.info')?.t || '' }));
+  check('当前回复也可点「跳转到这篇」：关闭面板回聊天且不重复跳转', !curJump.open && curJump.calls === 0 && curJump.toast.includes('当前已经是第 1 个回复'), JSON.stringify(curJump));
+  await open();
+  await readerBtn.click();
+  await page.waitForTimeout(200);
+  check('重新进入阅读器仍从当前回复（第 1 / 4 篇）开始', (await readerState()).page === '第 1 / 4 篇');
   // 键盘：← → Home End
   await page.locator('.dhft-reader-scroll').click({ position: { x: 20, y: 20 } });
   await page.keyboard.press('ArrowRight');
@@ -276,9 +291,26 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
   await page.locator('[data-action="reader-back"]').click();
   await page.waitForTimeout(300);
   rs = await readerState();
-  check('「返回列表」按钮回到主界面', !rs.open && rs.list && rs.panelOpen);
+  check('「返回列表」图标按钮回到主界面', !rs.open && rs.list && rs.panelOpen);
+
+  // 非当前篇点「跳转到这篇」：直接切换到该回复并关闭面板
+  await readerBtn.click();
+  await page.waitForTimeout(200);
+  await page.locator('[data-action="reader-next"]').click();
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await page.locator('[data-action="reader-jump"]').click();
+  await page.waitForTimeout(300);
+  const jumpNonCur = await page.evaluate(() => ({ open: !document.getElementById('dhft-panel').hidden, swipe: window.SillyTavern.getContext().chat[1].swipe_id, call: window.__calls.filter((c) => c.fn === 'swipe.to').pop() }));
+  check('第 2 篇点「跳转到这篇」切到该回复并关闭面板', !jumpNonCur.open && jumpNonCur.swipe === 1 && jumpNonCur.call && jumpNonCur.call.opts.forceSwipeId === 1, JSON.stringify(jumpNonCur));
+  // 回到原点（第 1 条）恢复状态给后续测试
+  await open();
+  await page.locator('[data-action="origin"]').click();
+  await page.waitForTimeout(250);
+  check('恢复到第 1 条', (await swipeId()) === 0);
 
   // ===== 7. 编号输入：校验 + 跳转 =====
+  await open();
   await page.evaluate(() => { window.__calls.length = 0; });
   await page.locator('.dhft-num-input').fill('99');
   await page.locator('[data-action="number-jump"]').click();

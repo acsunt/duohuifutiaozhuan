@@ -522,15 +522,13 @@
     return html('div', { class: 'dhft-tab-content dhft-reader' }, [
       html('div', { class: 'dhft-reader-bar' }, [
         html('button', {
-          class: 'dhft-pill-btn',
+          class: 'dhft-pill-btn dhft-reader-back',
           type: 'button',
           'data-action': 'reader-back',
-          title: '返回预览列表',
+          'aria-label': '返回列表',
+          title: '返回列表',
           onclick: () => exitReader(),
-        }, [
-          html('i', { class: 'fa-solid fa-arrow-left', 'aria-hidden': 'true' }),
-          html('span', { text: '返回列表' }),
-        ]),
+        }, [html('i', { class: 'fa-solid fa-arrow-left', 'aria-hidden': 'true' })]),
         html('div', { class: 'dhft-reader-pager' }, [
           html('button', {
             class: 'dhft-pill-btn dhft-reader-arrow',
@@ -569,17 +567,17 @@
             disabled: index >= total - 1,
             onclick: () => goReaderTo(total - 1),
           }, [html('i', { class: 'fa-solid fa-forward-fast', 'aria-hidden': 'true' })]),
-        ]),
-        html('button', {
-          class: 'dhft-pill-btn dhft-reader-jump',
-          type: 'button',
-          'data-action': 'reader-jump',
-          title: active ? '当前正显示这篇回复' : '跳转到这篇回复',
-          disabled: active,
-          onclick: () => handleJump(index),
-        }, [
-          html('i', { class: active ? 'fa-solid fa-check' : 'fa-solid fa-location-arrow', 'aria-hidden': 'true' }),
-          html('span', { text: active ? '当前回复' : '跳转到这篇' }),
+          // 跳转到这篇：放在「最后一篇」右侧；当前正在显示的这篇同样可以点（关闭面板回到聊天）
+          html('button', {
+            class: `dhft-pill-btn dhft-reader-jump${active ? ' is-current' : ''}`,
+            type: 'button',
+            'data-action': 'reader-jump',
+            title: active ? '当前正显示这篇回复，点击回到聊天' : '跳转到这篇回复',
+            onclick: () => handleReaderJump(index),
+          }, [
+            html('i', { class: active ? 'fa-solid fa-check' : 'fa-solid fa-location-arrow', 'aria-hidden': 'true' }),
+            html('span', { text: active ? '当前回复' : '跳转到这篇' }),
+          ]),
         ]),
       ]),
       html('div', { class: 'dhft-reader-scroll', tabindex: '0', role: 'region', 'aria-label': `第 ${index + 1} 篇全文` }, [
@@ -684,6 +682,28 @@
     }
     if (context().isGenerating?.()) {
       notify('warning', '正在生成回复，请稍后再跳转');
+      return;
+    }
+    closePanel();
+    const ok = await jumpToSwipe(target);
+    if (!ok) notify('warning', '跳转失败，请稍后重试');
+  }
+
+  // 全文查看里的「跳转到这篇」：非当前篇走正常跳转；当前篇也能点，直接关闭面板回到聊天
+  async function handleReaderJump(index) {
+    const data = readLastAiMessage();
+    if (!data) {
+      notify('warning', '当前没有可跳转的回复');
+      return;
+    }
+    const target = Math.min(Math.max(Number(index) || 0, 0), data.swipes.length - 1);
+    if (context().isGenerating?.()) {
+      notify('warning', '正在生成回复，请稍后再跳转');
+      return;
+    }
+    if (target === data.currentSwipeId) {
+      closePanel();
+      notify('info', `当前已经是第 ${target + 1} 个回复`);
       return;
     }
     closePanel();
