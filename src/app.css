@@ -679,6 +679,145 @@
 }
 .dhft-panel .dhft-expand-btn:active { transform: scale(0.92); }
 
+/* 预览页顶栏：切片数量 + 全文查看入口 */
+.dhft-tab-preview-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.dhft-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 16px 24px 0;
+}
+.dhft-preview-count {
+  font-size: 13px;
+  color: var(--dhft-muted) !important;
+}
+.dhft-tab-preview-wrap .dhft-tab-preview { padding-top: 12px; }
+
+/* 胶囊小按钮（全文查看 / 返回列表 / 左右箭头 / 跳转到这篇） */
+.dhft-panel .dhft-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  margin: 0 !important;
+  padding: 0 14px !important;
+  box-sizing: border-box;
+  border: 1px solid var(--dhft-card-border) !important;
+  border-radius: 999px;
+  background: var(--dhft-card-bg) !important;
+  color: var(--dhft-text) !important;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s, opacity 0.2s, transform 0.15s;
+}
+.dhft-panel .dhft-pill-btn:hover:not(:disabled),
+.dhft-panel .dhft-pill-btn:focus-visible {
+  border-color: var(--dhft-active-border) !important;
+  background: var(--dhft-card-hover) !important;
+  color: var(--dhft-tab-active-text) !important;
+}
+.dhft-panel .dhft-pill-btn:active:not(:disabled) { transform: scale(0.96); }
+.dhft-panel .dhft-pill-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.dhft-panel .dhft-pill-btn[hidden] { display: none !important; }
+.dhft-panel .dhft-pill-btn > i { pointer-events: none; }
+.dhft-panel .dhft-reader-open {
+  border-color: var(--dhft-active-border) !important;
+  background: var(--dhft-active-bg) !important;
+  color: var(--dhft-tab-active-text) !important;
+}
+
+/* 全文查看（阅读器）：一页一篇完整回复，左右箭头切换 */
+.dhft-reader {
+  display: flex;
+  flex-direction: column;
+}
+.dhft-reader-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 16px 24px 0;
+}
+.dhft-reader-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dhft-panel .dhft-reader-arrow {
+  width: 34px;
+  padding: 0 !important;
+}
+.dhft-reader-page {
+  min-width: 78px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dhft-title) !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dhft-reader-scroll {
+  margin-top: 14px;
+  padding: 0 24px 20px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  outline: none;
+}
+.dhft-reader-scroll::-webkit-scrollbar { width: 6px; }
+.dhft-reader-scroll::-webkit-scrollbar-thumb {
+  border-radius: 6px;
+  background: var(--dhft-scrollbar);
+}
+.dhft-reader-card {
+  position: relative;
+  padding: 20px 22px;
+  border: 1px solid var(--dhft-card-border);
+  border-radius: 18px;
+  background: var(--dhft-card-bg);
+  box-shadow: var(--dhft-card-shadow);
+  box-sizing: border-box;
+}
+.dhft-reader-card.active {
+  border-color: var(--dhft-active-border);
+  background: var(--dhft-active-bg);
+}
+.dhft-reader-current {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--dhft-badge-active-bg);
+  color: var(--dhft-badge-active-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.dhft-reader-text {
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--dhft-text) !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
 /* ---------- 10. 底部栏 ---------- */
 .dhft-footer {
   display: flex;
@@ -789,4 +928,16 @@
     padding: 14px 10px 14px 12px;
     max-height: min(78dvh, 720px);
   }
+  .dhft-tab-preview-wrap,
+  .dhft-reader { min-height: 0; }
+  .dhft-preview-bar,
+  .dhft-reader-bar { padding: 12px 14px 0; }
+  .dhft-tab-preview-wrap .dhft-tab-preview { max-height: calc(100dvh - 250px); }
+  .dhft-reader-scroll {
+    padding: 0 14px 14px;
+    max-height: calc(100dvh - 250px);
+  }
+  .dhft-panel .dhft-pill-btn { height: 32px; padding: 0 10px !important; font-size: 12px; }
+  .dhft-panel .dhft-reader-arrow { width: 32px; padding: 0 !important; }
+  .dhft-reader-page { min-width: 66px; }
 }

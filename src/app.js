@@ -65,6 +65,10 @@
   let inputError = '';
   const expandedSwipes = new Set();
   let numberPreviewExpanded = false;
+  let readerOpen = false;
+  let readerIndex = 0;
+  let readerSuppressRender = false;
+  let lastHistoryLayers = [];
 
   // ============================================================
   // 本地存储：设置 / Tab
@@ -367,7 +371,16 @@
       role: 'tab',
       'data-tab': tab.key,
       'aria-selected': String(activeTab === tab.key),
-      onclick: () => { setActiveTab(tab.key); render(); },
+      onclick: () => {
+        if (readerOpen) {
+          // 阅读中切换 Tab：退出全文查看并按新 Tab 渲染
+          setActiveTab(tab.key);
+          exitReader();
+          return;
+        }
+        setActiveTab(tab.key);
+        render();
+      },
     }, [
       html('i', { class: `${tab.icon} dhft-tab-icon`, 'aria-hidden': 'true' }),
       html('span', { text: tab.label }),
@@ -482,7 +495,7 @@
         html('p', { class: 'dhft-hint-text dhft-empty', text: '当前没有可跳转的回复' }),
       ]);
     }
-    return html('div', { class: 'dhft-tab-content dhft-tab-preview' }, swipes.map((swipe, index) => {
+    const list = html('div', { class: 'dhft-tab-preview' }, swipes.map((swipe, index) => {
       const active = index === current;
       const expanded = expandedSwipes.has(0);
       const key = String(index);
@@ -510,6 +523,121 @@
         expandButton(expanded, key),
       ]);
     }));
+    return html('div', { class: 'dhft-tab-content dhft-tab-preview-wrap' }, [
+      html('div', { class: 'dhft-preview-bar' }, [
+        html('span', { class: 'dhft-preview-count', text: `共 ${swipes.length} 个切片` }),
+        html('button', {
+          class: 'dhft-pill-btn dhft-reader-open',
+          type: 'button',
+          'data-action': 'open-reader',
+          title: '全文查看：一页一篇，左右箭头切换',
+          onclick: () => openReader(Math.max(current, 0)),
+        }, [
+          html('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }),
+          html('span', { text: '全文查看' }),
+        ]),
+      ]),
+      list,
+    ]);
+  }
+
+  // ---------- 全文查看（阅读器）：一页显示一篇完整回复，左右箭头切换 ----------
+  function openReader(index) {
+    const data = readLastAiMessage();
+    const total = data?.swipes.length ?? 0;
+    if (!total) return;
+    readerIndex = Math.min(Math.max(index, 0), total - 1);
+    if (!readerOpen) {
+      readerOpen = true;
+      nav.push('reader');
+    }
+    render();
+  }
+
+  function exitReader(fromHistory = false) {
+    if (!readerOpen) return;
+    readerOpen = false;
+    if (fromHistory) {
+      render();
+      return;
+    }
+    readerSuppressRender = true;
+    nav.back();
+  }
+
+  function goReader(delta) {
+    const data = readLastAiMessage();
+    const total = data?.swipes.length ?? 0;
+    if (!total) return;
+    const next = Math.min(Math.max(readerIndex + delta, 0), total - 1);
+    if (next === readerIndex) return;
+    readerIndex = next;
+    render();
+  }
+
+  function renderReader(data) {
+    const swipes = data?.swipes ?? [];
+    const total = swipes.length;
+    if (!total) {
+      return html('div', { class: 'dhft-tab-content dhft-tab-preview' }, [
+        html('p', { class: 'dhft-hint-text dhft-empty', text: '当前没有可跳转的回复' }),
+      ]);
+    }
+    const index = Math.min(Math.max(readerIndex, 0), total - 1);
+    readerIndex = index;
+    const active = index === (data.currentSwipeId ?? -1);
+    return html('div', { class: 'dhft-tab-content dhft-reader' }, [
+      html('div', { class: 'dhft-reader-bar' }, [
+        html('button', {
+          class: 'dhft-pill-btn',
+          type: 'button',
+          'data-action': 'reader-back',
+          title: '返回预览列表',
+          onclick: () => exitReader(),
+        }, [
+          html('i', { class: 'fa-solid fa-arrow-left', 'aria-hidden': 'true' }),
+          html('span', { text: '返回列表' }),
+        ]),
+        html('div', { class: 'dhft-reader-pager' }, [
+          html('button', {
+            class: 'dhft-pill-btn dhft-reader-arrow',
+            type: 'button',
+            'data-action': 'reader-prev',
+            'aria-label': '上一篇',
+            title: '上一篇',
+            disabled: index <= 0,
+            onclick: () => goReader(-1),
+          }, [html('i', { class: 'fa-solid fa-chevron-left', 'aria-hidden': 'true' })]),
+          html('span', { class: 'dhft-reader-page', text: `第 ${index + 1} / ${total} 篇` }),
+          html('button', {
+            class: 'dhft-pill-btn dhft-reader-arrow',
+            type: 'button',
+            'data-action': 'reader-next',
+            'aria-label': '下一篇',
+            title: '下一篇',
+            disabled: index >= total - 1,
+            onclick: () => goReader(1),
+          }, [html('i', { class: 'fa-solid fa-chevron-right', 'aria-hidden': 'true' })]),
+        ]),
+        html('button', {
+          class: 'dhft-pill-btn dhft-reader-jump',
+          type: 'button',
+          'data-action': 'reader-jump',
+          title: active ? '当前正显示这篇回复' : '跳转到这篇回复',
+          disabled: active,
+          onclick: () => handleJump(index),
+        }, [
+          html('i', { class: active ? 'fa-solid fa-check' : 'fa-solid fa-location-arrow', 'aria-hidden': 'true' }),
+          html('span', { text: active ? '当前回复' : '跳转到这篇' }),
+        ]),
+      ]),
+      html('div', { class: 'dhft-reader-scroll', tabindex: '0', role: 'region', 'aria-label': `第 ${index + 1} 篇全文` }, [
+        html('article', { class: `dhft-reader-card${active ? ' active' : ''}`, 'data-reader-index': index }, [
+          active ? html('span', { class: 'dhft-reader-current', text: '当前显示中' }) : null,
+          html('div', { class: 'dhft-reader-text', text: plainText(swipes[index]) || '（空内容）' }),
+        ]),
+      ]),
+    ]);
   }
 
   // 按「预览显示行数」判断哪些卡片/预览框被截断：只有被截断或已展开的才显示折叠按钮
@@ -587,9 +715,10 @@
     applyTheme();
     const scrollTop = overlay.panel.querySelector('.dhft-tab-preview')?.scrollTop ?? 0;
     const data = readLastAiMessage();
+    if (activeTab !== 'preview') readerOpen = false;
     let content;
     if (activeTab === 'number') content = renderNumberTab(data);
-    else if (activeTab === 'preview') content = renderPreviewTab(data);
+    else if (activeTab === 'preview') content = readerOpen ? renderReader(data) : renderPreviewTab(data);
     else content = renderFastTab(data);
     overlay.panel.replaceChildren(
       html('div', { class: 'dhft-deco-bar', 'aria-hidden': 'true' }),
@@ -663,6 +792,9 @@
       ball?.hide();
     } else {
       themeMenuOpen = false;
+      readerOpen = false;
+      readerSuppressRender = false;
+      lastHistoryLayers = [];
       if (settings.floatingBallEnabled) ball?.show();
     }
   }
@@ -681,7 +813,20 @@
   }
 
   function onHistoryChange(layers) {
-    if (!layers.length) setPanelVisible(false);
+    const wasReader = lastHistoryLayers.includes('reader');
+    const nowReader = layers.includes('reader');
+    lastHistoryLayers = layers.slice();
+    if (!layers.length) {
+      readerSuppressRender = false;
+      setPanelVisible(false);
+      return;
+    }
+    if (wasReader && !nowReader) {
+      // 系统返回键 / 切换 Tab 退出阅读器：回到预览列表
+      readerSuppressRender = false;
+      readerOpen = false;
+      if (overlay && !overlay.panel.hidden) render();
+    }
   }
 
   function onHistoryExit() {
@@ -711,6 +856,7 @@
     expandedSwipes.clear();
     numberPreviewExpanded = false;
     themeMenuOpen = false;
+    readerIndex = 0;
 
     // 悬浮球位置回到默认
     ball?.destroy();
@@ -857,6 +1003,13 @@
       if (event.key === 'Escape') {
         event.preventDefault();
         closePanel();
+        return;
+      }
+      if (readerOpen && activeTab === 'preview') {
+        const tag = event.target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (event.key === 'ArrowLeft') { event.preventDefault(); goReader(-1); }
+        else if (event.key === 'ArrowRight') { event.preventDefault(); goReader(1); }
       }
     };
     document.addEventListener('keydown', onKeydown);

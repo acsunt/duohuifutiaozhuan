@@ -189,6 +189,84 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption('7');
   await page.waitForTimeout(100);
 
+  // --- 全文查看：预览页顶部按钮 + 左右箭头一页一篇切换 ---
+  const readerBtn = page.locator('.dhft-preview-bar [data-action="open-reader"]');
+  check('预览页顶部有「全文查看」按钮', await readerBtn.isVisible() && (await readerBtn.textContent()).includes('全文查看'));
+  const barPos = await page.evaluate(() => {
+    const bar = document.querySelector('.dhft-preview-bar').getBoundingClientRect();
+    const card = document.querySelector('.dhft-swipe-card').getBoundingClientRect();
+    const tabs = document.querySelector('.dhft-tab-bar').getBoundingClientRect();
+    return { barTop: bar.top, barBottom: bar.bottom, cardTop: card.top, tabsBottom: tabs.bottom };
+  });
+  check('全文查看按钮位于预览列表上方（顶部）', barPos.barTop >= barPos.tabsBottom - 1 && barPos.cardTop >= barPos.barBottom - 1, JSON.stringify(barPos));
+  await readerBtn.click();
+  await page.waitForTimeout(200);
+  const readerState = () => page.evaluate(() => ({
+    open: Boolean(document.querySelector('.dhft-reader')),
+    list: Boolean(document.querySelector('.dhft-tab-preview')),
+    page: document.querySelector('.dhft-reader-page')?.textContent || '',
+    text: document.querySelector('.dhft-reader-text')?.textContent || '',
+    idx: document.querySelector('.dhft-reader-card')?.getAttribute('data-reader-index'),
+    prevDisabled: document.querySelector('[data-action="reader-prev"]')?.disabled,
+    nextDisabled: document.querySelector('[data-action="reader-next"]')?.disabled,
+    jumpDisabled: document.querySelector('[data-action="reader-jump"]')?.disabled,
+    jumpText: document.querySelector('[data-action="reader-jump"]')?.textContent || '',
+    panelOpen: !document.getElementById('dhft-panel').hidden,
+    activeBadge: Boolean(document.querySelector('.dhft-reader-current')),
+  }));
+  let rs = await readerState();
+  const expected = await page.evaluate(() => window.SillyTavern.getContext().chat[1].swipes.map((t) => t.replace(/<[^>]*>/g, '').trim()));
+  check('点击后进入全文查看（列表被整篇内容替换）', rs.open && !rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list }));
+  check('默认从当前回复开始：第 1 / 4 篇', rs.page === '第 1 / 4 篇' && rs.idx === '0' && rs.text === expected[0], `${rs.page} idx=${rs.idx}`);
+  check('第一篇时左箭头禁用、右箭头可用，「当前回复」不可跳', rs.prevDisabled === true && rs.nextDisabled === false && rs.jumpDisabled === true && rs.activeBadge, JSON.stringify(rs));
+  await page.screenshot({ path: path.join(__dirname, 'shot-reader-dark.png') });
+  await page.locator('[data-action="reader-next"]').click();
+  await page.waitForTimeout(150);
+  rs = await readerState();
+  check('点右箭头切到第 2 / 4 篇且显示完整全文（不被行数截断）', rs.page === '第 2 / 4 篇' && rs.idx === '1' && rs.text === expected[1] && rs.text.length > 300, `${rs.page} len=${rs.text.length}`);
+  check('第 2 篇可跳转且左箭头可用', rs.prevDisabled === false && rs.nextDisabled === false && rs.jumpDisabled === false && rs.jumpText.includes('跳转到这篇'), JSON.stringify({ p: rs.prevDisabled, n: rs.nextDisabled, j: rs.jumpDisabled, t: rs.jumpText }));
+  await page.screenshot({ path: path.join(__dirname, 'shot-reader-2-dark.png') });
+  // 键盘左右方向键
+  await page.locator('.dhft-reader-scroll').click({ position: { x: 20, y: 20 } });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(150);
+  check('键盘 → 切到第 3 / 4 篇', (await readerState()).page === '第 3 / 4 篇');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(150);
+  check('键盘 ← 切回第 2 / 4 篇', (await readerState()).page === '第 2 / 4 篇');
+  await page.locator('[data-action="reader-prev"]').click();
+  await page.waitForTimeout(150);
+  rs = await readerState();
+  check('点左箭头回到第 1 / 4 篇', rs.page === '第 1 / 4 篇' && rs.prevDisabled === true);
+  // 连续按到最后一篇
+  for (let i = 0; i < 5; i += 1) { if (!(await readerState()).nextDisabled) { await page.locator('[data-action="reader-next"]').click(); await page.waitForTimeout(120); } }
+  rs = await readerState();
+  check('最后一篇时右箭头禁用（第 4 / 4 篇）', rs.page === '第 4 / 4 篇' && rs.nextDisabled === true && rs.text === expected[3], `${rs.page}`);
+  // 多段落文本在全文里保留换行
+  const paraText = await page.locator('.dhft-reader-text').evaluate((el) => ({ text: el.textContent, ws: getComputedStyle(el).whiteSpace, h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
+  check('全文查看保留原始换行（多段落）', paraText.ws === 'pre-wrap' && paraText.text.includes('\n\n第二段') && paraText.h >= paraText.lh * 3.5, JSON.stringify({ ws: paraText.ws, h: paraText.h }));
+  // 系统返回键退出阅读器回到预览列表（面板不关）
+  await page.goBack();
+  await page.waitForTimeout(300);
+  rs = await readerState();
+  check('返回键退出阅读器回到预览列表，面板保持打开', !rs.open && rs.list && rs.panelOpen, JSON.stringify({ open: rs.open, list: rs.list, panel: rs.panelOpen }));
+  // 阅读中切换 Tab 自动退出阅读器
+  await readerBtn.click();
+  await page.waitForTimeout(200);
+  check('再次进入阅读器', (await readerState()).open);
+  await page.locator('.dhft-tab-btn[data-tab="fast"]').click();
+  await page.waitForTimeout(300);
+  check('阅读中切换 Tab 退出阅读器并显示新 Tab', await page.evaluate(() => !document.querySelector('.dhft-reader') && document.querySelector('.dhft-tab-btn.active').getAttribute('data-tab') === 'fast' && Boolean(document.querySelector('.dhft-tab-fast'))));
+  await page.locator('.dhft-tab-btn[data-tab="preview"]').click();
+  await page.waitForTimeout(150);
+  // 返回列表按钮
+  await readerBtn.click();
+  await page.waitForTimeout(200);
+  await page.locator('[data-action="reader-back"]').click();
+  await page.waitForTimeout(300);
+  rs = await readerState();
+  check('「返回列表」按钮回到预览列表', !rs.open && rs.list && rs.panelOpen);
+
   // 重新加载后仍停留在上次的 Tab（预览）
   await page.reload();
   await page.addStyleTag({ url: `http://127.0.0.1:${port}/style.css` });

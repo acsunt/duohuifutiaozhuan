@@ -25,7 +25,7 @@
       { is_user: true, mes: 'hello', swipes: [] },
       {
         is_user: false, name: 'AI', mes: 'reply one', swipe_id: 0,
-        swipes: ['reply one <b>bold</b>', 'reply two 第二个回复 ' + '这是一段很长的备用回复内容，用来测试多行预览的截断与展开全文的功能。'.repeat(9), 'reply three 第三个回复', 'reply four 第四个回复'],
+        swipes: ['reply one <b>bold</b>', 'reply two 第二个回复 ' + '这是一段很长的备用回复内容，用来测试多行预览的截断与展开全文的功能。'.repeat(9), 'reply three 第三个回复', 'reply four 第四个回复\n\n第二段：换行保留测试\n第三行'],
         swipe_info: [0,1,2,3].map(i => ({ send_date: 'd'+i, extra: { idx: i } })),
         extra: { idx: 0 },
       },
