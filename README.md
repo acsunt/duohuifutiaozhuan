@@ -21,7 +21,7 @@
 
 把本分支（`release`）的内容放到 `data/<你的用户名>/extensions/third-party/duohuifutiaozhuan/`，或在酒馆「扩展 → 安装扩展」里填本仓库地址，然后刷新扩展。
 
-需要的文件：`manifest.json`、`index.js`、`style.css`、`st-plugin-kit/`（UI 套件，`style.css` 通过 `@import` 引入）。
+需要的文件：`manifest.json`、`index.js`、`style.css`。`index.js` 与 `style.css` 由 `scripts/build.mjs` 把 `st-plugin-kit/` 套件和 `src/app.*` 合并生成（酒馆只加载单个入口 JS，不能依赖分文件加载）。修改源码后运行 `npm run build` 重新生成。
 
 ## 使用
 
