@@ -745,18 +745,10 @@
   const BALL_ID = 'dhft-floating-ball';
   const SETTINGS_ID = 'dhft-settings';
   const STORAGE_PREFIX = 'dhft.';
-  const TAB_KEY = `${STORAGE_PREFIX}tab`;
   const THEME_KEY = `${STORAGE_PREFIX}theme`;
   const BALL_POS_KEY = `${STORAGE_PREFIX}ball-position`;
   const SETTINGS_KEY = `${STORAGE_PREFIX}settings`;
 
-  const TABS = [
-    { key: 'fast', label: '快速', icon: 'fa-solid fa-bolt' },
-    { key: 'number', label: '编号', icon: 'fa-solid fa-hashtag' },
-    { key: 'preview', label: '预览', icon: 'fa-solid fa-list' },
-  ];
-  const TAB_KEYS = TABS.map((tab) => tab.key);
-  const DEFAULT_TAB = 'fast';
   const PREVIEW_LINES_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const DEFAULT_PREVIEW_LINES = 7;
   const DEFAULT_SETTINGS = {
@@ -795,11 +787,9 @@
 
   let settings = { ...DEFAULT_SETTINGS };
   let themeMenuOpen = false;
-  let activeTab = readStoredTab();
   let inputNumber = '';
   let inputError = '';
   const expandedSwipes = new Set();
-  let numberPreviewExpanded = false;
   let readerOpen = false;
   let readerIndex = 0;
   let readerSuppressRender = false;
@@ -838,23 +828,6 @@
 
   function saveSettings() {
     writeJson(SETTINGS_KEY, settings);
-  }
-
-  function readStoredTab() {
-    try {
-      const stored = storage?.getItem(TAB_KEY);
-      return TAB_KEYS.includes(stored) ? stored : DEFAULT_TAB;
-    } catch {
-      return DEFAULT_TAB;
-    }
-  }
-
-  function setActiveTab(tab, { persist = true } = {}) {
-    if (!TAB_KEYS.includes(tab)) return;
-    activeTab = tab;
-    if (persist) {
-      try { storage?.setItem(TAB_KEY, tab); } catch { /* ignore */ }
-    }
   }
 
   // ============================================================
@@ -1064,13 +1037,6 @@
     return String(text ?? '').replace(/<[^>]*>/g, '').trim();
   }
 
-  function selectedPreview(swipes) {
-    if (!inputNumber) return '';
-    const n = Number(inputNumber);
-    if (!Number.isInteger(n) || n < 1 || n > swipes.length) return '';
-    return plainText(swipes[n - 1]);
-  }
-
   function renderHeader() {
     return html('div', { class: 'stk-header dhft-header' }, [
       html('h2', { class: 'dhft-title', text: '🦋 记忆跳转' }),
@@ -1080,7 +1046,7 @@
           type: 'button',
           'data-action': 'clear-cache',
           'aria-label': '清空本地缓存',
-          title: '清空本地缓存（主题、Tab、设置、悬浮球位置）',
+          title: '清空本地缓存（主题、设置、悬浮球位置）',
           onclick: () => clearLocalCache(),
         }, [html('span', { class: 'fa-solid fa-broom', 'aria-hidden': 'true' })]),
         K.renderThemeMenu(theme, {
@@ -1099,51 +1065,78 @@
     ]);
   }
 
-  function renderTabBar() {
-    return html('div', { class: 'dhft-tab-bar', role: 'tablist', 'aria-label': '跳转方式' }, TABS.map((tab) => html('button', {
-      class: `dhft-tab-btn${activeTab === tab.key ? ' active' : ''}`,
-      type: 'button',
-      role: 'tab',
-      'data-tab': tab.key,
-      'aria-selected': String(activeTab === tab.key),
-      onclick: () => {
-        if (readerOpen) {
-          // 阅读中切换 Tab：退出全文查看并按新 Tab 渲染
-          setActiveTab(tab.key);
-          exitReader();
-          return;
-        }
-        setActiveTab(tab.key);
-        render();
-      },
-    }, [
-      html('i', { class: `${tab.icon} dhft-tab-icon`, 'aria-hidden': 'true' }),
-      html('span', { text: tab.label }),
-    ])));
-  }
-
-  function renderFastTab(data) {
+  function renderControls(data) {
     const total = data?.swipes.length ?? 0;
     const current = data ? data.currentSwipeId + 1 : 0;
-    return html('div', { class: 'dhft-tab-content dhft-tab-fast' }, [
-      html('div', { class: 'dhft-info-card' }, [
-        html('p', { class: 'dhft-info-text' }, [
-          '时空里共有 ',
-          html('span', { class: 'dhft-info-num hot', text: String(total) }),
-          ' 个切片',
-        ]),
-        html('p', { class: 'dhft-hint-text dhft-mt-1', text: data ? `目前停留在第 ${current} 个` : '当前没有可跳转的回复' }),
+    return html('div', { class: 'dhft-controls' }, [
+      html('div', {
+        class: `dhft-progress${data ? '' : ' is-empty'}`,
+        'data-role': 'progress',
+        title: data ? `当前停留在第 ${current} 个，共 ${total} 个` : '当前没有可跳转的回复',
+        'aria-label': data ? `当前停留在第 ${current} 个，共 ${total} 个` : '当前没有可跳转的回复',
+      }, [
+        html('span', { class: 'dhft-progress-cur', text: String(current) }),
+        html('span', { class: 'dhft-progress-sep', text: '/' }),
+        html('span', { class: 'dhft-progress-total', text: String(total) }),
       ]),
       html('button', {
-        class: 'dhft-jump-btn',
+        class: 'dhft-ctrl-btn dhft-origin-btn',
         type: 'button',
+        'data-action': 'origin',
+        'aria-label': '回到原点',
+        title: '回到原点（跳到第 1 个回复）',
         disabled: !data,
         onclick: () => handleJump(0),
+      }, [html('i', { class: 'fa-solid fa-backward-fast', 'aria-hidden': 'true' })]),
+      html('div', { class: 'dhft-number-jump' }, [
+        html('input', {
+          class: `dhft-num-input${inputError ? ' error' : ''}`,
+          type: 'text',
+          inputmode: 'numeric',
+          placeholder: '编号',
+          'aria-label': `前往指定的备用回复编号（1 ~ ${total}）`,
+          title: `前往指定的备用回复 (1 ~ ${total})`,
+          value: inputNumber,
+          disabled: !data,
+          oninput: (event) => {
+            inputNumber = event.target.value;
+            inputError = '';
+            updateControlError();
+          },
+          onkeydown: (event) => {
+            if (event.key === 'Enter') { event.preventDefault(); handleNumberJump(); }
+            if (event.key === 'Escape') { event.preventDefault(); closePanel(); }
+          },
+        }),
+        html('button', {
+          class: 'dhft-go-btn',
+          type: 'button',
+          'data-action': 'number-jump',
+          'aria-label': '跳转到指定编号',
+          title: '跳转到指定备用回复',
+          disabled: !data,
+          onclick: () => handleNumberJump(),
+        }, [html('span', { text: 'GO' })]),
+      ]),
+      html('button', {
+        class: 'dhft-pill-btn dhft-reader-open',
+        type: 'button',
+        'data-action': 'open-reader',
+        title: '全文查看：一页一篇，左右箭头切换',
+        disabled: !data,
+        onclick: () => openReader(Math.max(current - 1, 0)),
       }, [
-        html('i', { class: 'fa-solid fa-backward-fast', 'aria-hidden': 'true' }),
-        html('span', { text: '回到原点' }),
+        html('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }),
+        html('span', { text: '全文查看' }),
       ]),
     ]);
+  }
+
+  // 编号输入时的错误提示只更新提示行，避免整块重渲染导致输入框失焦
+  function updateControlError() {
+    const box = overlay?.panel.querySelector('.dhft-control-error');
+    if (box) box.replaceChildren(inputError ? html('span', { class: 'dhft-error-text', text: inputError }) : '');
+    overlay?.panel.querySelector('.dhft-num-input')?.classList.toggle('error', Boolean(inputError));
   }
 
   function expandButton(expanded, label) {
@@ -1167,70 +1160,10 @@
     ]);
   }
 
-  function previewBoxNode(preview) {
-    if (!preview) return null;
-    const expanded = numberPreviewExpanded;
-    return html('div', { class: `dhft-preview-box${expanded ? ' expanded' : ''}`, 'data-clamp-holder': 'number' }, [
-      html('div', { class: 'dhft-quote-mark', 'aria-hidden': 'true', text: '"' }),
-      html('span', { class: `dhft-preview-text${expanded ? '' : ' clamped'}`, 'data-clamp': 'number', text: preview }),
-      expandButton(expanded, 'number'),
-    ]);
-  }
-
-  function renderNumberTab(data) {
-    const swipes = data?.swipes ?? [];
-    return html('div', { class: 'dhft-tab-content dhft-tab-number' }, [
-      html('p', { class: 'dhft-input-label', text: `前往指定的备用回复 (1 ~ ${swipes.length})` }),
-      html('div', { class: 'dhft-input-row' }, [
-        html('input', {
-          class: `dhft-num-input${inputError ? ' error' : ''}`,
-          type: 'text',
-          inputmode: 'numeric',
-          placeholder: '输入数字...',
-          'aria-label': '回复编号',
-          value: inputNumber,
-          oninput: (event) => {
-            inputNumber = event.target.value;
-            inputError = '';
-            numberPreviewExpanded = false;
-            updateNumberFeedback(swipes);
-          },
-          onkeydown: (event) => {
-            if (event.key === 'Enter') { event.preventDefault(); handleNumberJump(); }
-            if (event.key === 'Escape') { event.preventDefault(); closePanel(); }
-          },
-        }),
-        html('button', { class: 'dhft-go-btn', type: 'button', onclick: () => handleNumberJump() }, [html('span', { text: 'GO' })]),
-      ]),
-      html('div', { class: 'dhft-error-container' }, [
-        inputError ? html('p', { class: 'dhft-error-text', text: inputError }) : null,
-      ]),
-      html('div', { class: 'dhft-preview-region' }, [previewBoxNode(selectedPreview(swipes))]),
-    ]);
-  }
-
-  // 输入编号时只更新错误提示和预览区，避免整块重渲染导致输入框失焦
-  function updateNumberFeedback(swipes) {
-    const errorBox = overlay.panel.querySelector('.dhft-error-container');
-    const region = overlay.panel.querySelector('.dhft-preview-region');
-    if (errorBox) errorBox.replaceChildren(inputError ? html('p', { class: 'dhft-error-text', text: inputError }) : '');
-    if (region) {
-      const box = previewBoxNode(selectedPreview(swipes));
-      region.replaceChildren(...(box ? [box] : []));
-      refreshClampState(region);
-    }
-    overlay.panel.querySelector('.dhft-num-input')?.classList.toggle('error', Boolean(inputError));
-  }
-
-  function renderPreviewTab(data) {
+  function renderMain(data) {
     const swipes = data?.swipes ?? [];
     const current = data?.currentSwipeId ?? -1;
-    if (!swipes.length) {
-      return html('div', { class: 'dhft-tab-content dhft-tab-preview' }, [
-        html('p', { class: 'dhft-hint-text dhft-empty', text: '当前没有可跳转的回复' }),
-      ]);
-    }
-    const list = html('div', { class: 'dhft-tab-preview' }, swipes.map((swipe, index) => {
+    const cards = swipes.map((swipe, index) => {
       const active = index === current;
       const expanded = expandedSwipes.has(0);
       const key = String(index);
@@ -1257,22 +1190,18 @@
         ]),
         expandButton(expanded, key),
       ]);
-    }));
-    return html('div', { class: 'dhft-tab-content dhft-tab-preview-wrap' }, [
-      html('div', { class: 'dhft-preview-bar' }, [
-        html('span', { class: 'dhft-preview-count', text: `共 ${swipes.length} 个切片` }),
-        html('button', {
-          class: 'dhft-pill-btn dhft-reader-open',
-          type: 'button',
-          'data-action': 'open-reader',
-          title: '全文查看：一页一篇，左右箭头切换',
-          onclick: () => openReader(Math.max(current, 0)),
-        }, [
-          html('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }),
-          html('span', { text: '全文查看' }),
-        ]),
+    });
+    const body = swipes.length
+      ? html('div', { class: 'dhft-tab-preview' }, cards)
+      : html('div', { class: 'dhft-tab-preview dhft-preview-empty' }, [
+        html('p', { class: 'dhft-hint-text dhft-empty', text: '当前没有可跳转的回复' }),
+      ]);
+    return html('div', { class: 'dhft-tab-content dhft-main' }, [
+      renderControls(data),
+      html('div', { class: 'dhft-control-error', role: 'alert' }, [
+        inputError ? html('span', { class: 'dhft-error-text', text: inputError }) : null,
       ]),
-      list,
+      body,
     ]);
   }
 
@@ -1300,14 +1229,18 @@
     nav.back();
   }
 
-  function goReader(delta) {
+  function goReaderTo(index) {
     const data = readLastAiMessage();
     const total = data?.swipes.length ?? 0;
     if (!total) return;
-    const next = Math.min(Math.max(readerIndex + delta, 0), total - 1);
+    const next = Math.min(Math.max(Number(index) || 0, 0), total - 1);
     if (next === readerIndex) return;
     readerIndex = next;
     render();
+  }
+
+  function goReader(delta) {
+    goReaderTo(readerIndex + delta);
   }
 
   function renderReader(data) {
@@ -1337,6 +1270,15 @@
           html('button', {
             class: 'dhft-pill-btn dhft-reader-arrow',
             type: 'button',
+            'data-action': 'reader-first',
+            'aria-label': '第一篇',
+            title: '第一篇',
+            disabled: index <= 0,
+            onclick: () => goReaderTo(0),
+          }, [html('i', { class: 'fa-solid fa-backward-fast', 'aria-hidden': 'true' })]),
+          html('button', {
+            class: 'dhft-pill-btn dhft-reader-arrow',
+            type: 'button',
             'data-action': 'reader-prev',
             'aria-label': '上一篇',
             title: '上一篇',
@@ -1353,6 +1295,15 @@
             disabled: index >= total - 1,
             onclick: () => goReader(1),
           }, [html('i', { class: 'fa-solid fa-chevron-right', 'aria-hidden': 'true' })]),
+          html('button', {
+            class: 'dhft-pill-btn dhft-reader-arrow',
+            type: 'button',
+            'data-action': 'reader-last',
+            'aria-label': '最后一篇',
+            title: '最后一篇',
+            disabled: index >= total - 1,
+            onclick: () => goReaderTo(total - 1),
+          }, [html('i', { class: 'fa-solid fa-forward-fast', 'aria-hidden': 'true' })]),
         ]),
         html('button', {
           class: 'dhft-pill-btn dhft-reader-jump',
@@ -1397,18 +1348,7 @@
     });
   }
 
-  function toggleExpand(key) {
-    if (key === 'number') {
-      numberPreviewExpanded = !numberPreviewExpanded;
-      const region = overlay?.panel.querySelector('.dhft-preview-region');
-      const data = readLastAiMessage();
-      const box = previewBoxNode(selectedPreview(data?.swipes ?? []));
-      if (region) {
-        region.replaceChildren(...(box ? [box] : []));
-        refreshClampState(region);
-      }
-      return;
-    }
+  function toggleExpand() {
     // 预览页的每张卡片共用同一个展开状态：展开/收起的是「全文预览」，所有卡片一起变化
     const expanded = !expandedSwipes.has(0);
     expandedSwipes.clear();
@@ -1450,22 +1390,16 @@
     applyTheme();
     const scrollTop = overlay.panel.querySelector('.dhft-tab-preview')?.scrollTop ?? 0;
     const data = readLastAiMessage();
-    if (activeTab !== 'preview') readerOpen = false;
-    let content;
-    if (activeTab === 'number') content = renderNumberTab(data);
-    else if (activeTab === 'preview') content = readerOpen ? renderReader(data) : renderPreviewTab(data);
-    else content = renderFastTab(data);
+    const content = readerOpen ? renderReader(data) : renderMain(data);
     overlay.panel.replaceChildren(
       html('div', { class: 'dhft-deco-bar', 'aria-hidden': 'true' }),
       renderHeader(),
-      renderTabBar(),
       content,
       renderFooter(data),
     );
     const list = overlay.panel.querySelector('.dhft-tab-preview');
     if (list && scrollTop) list.scrollTop = Math.min(scrollTop, Math.max(0, list.scrollHeight - list.clientHeight));
     refreshClampState(overlay.panel);
-    if (activeTab === 'number') overlay.panel.querySelector('.dhft-num-input')?.focus({ preventScroll: true });
   }
 
   // ============================================================
@@ -1496,23 +1430,23 @@
     const data = readLastAiMessage();
     if (!data) {
       inputError = '当前没有可跳转的回复';
-      updateNumberFeedback([]);
+      updateControlError();
       return;
     }
     const swipes = data.swipes;
     const n = Number(inputNumber);
     inputError = '';
-    if (!inputNumber || !Number.isInteger(n)) {
+    if (!String(inputNumber).trim() || !Number.isInteger(n)) {
       inputError = '请输入整数';
-      updateNumberFeedback(swipes);
+      updateControlError();
       return;
     }
     if (n < 1 || n > swipes.length) {
       inputError = `编号范围 1 ~ ${swipes.length}`;
-      updateNumberFeedback(swipes);
+      updateControlError();
       return;
     }
-    updateNumberFeedback(swipes);
+    updateControlError();
     await handleJump(n - 1);
   }
 
@@ -1536,6 +1470,8 @@
 
   function openPanel() {
     if (disposed || !overlay) return;
+    inputNumber = '';
+    inputError = '';
     setPanelVisible(true);
     if (!nav.depth()) nav.push('panel');
     render();
@@ -1585,11 +1521,9 @@
     } catch { /* 存储不可用时只重置内存状态 */ }
 
     settings = { ...DEFAULT_SETTINGS };
-    setActiveTab(DEFAULT_TAB, { persist: false });
     inputNumber = '';
     inputError = '';
     expandedSwipes.clear();
-    numberPreviewExpanded = false;
     themeMenuOpen = false;
     readerIndex = 0;
 
@@ -1680,7 +1614,6 @@
     if (disposed) return;
     instanceId = `dhft-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     settings = readSettings();
-    setActiveTab(readStoredTab(), { persist: false });
 
     overlay = K.createOverlay({ rootId: ROOT_ID, panelLabel: DISPLAY_NAME });
     overlay.root.classList.add('dhft-root');
@@ -1740,11 +1673,13 @@
         closePanel();
         return;
       }
-      if (readerOpen && activeTab === 'preview') {
+      if (readerOpen) {
         const tag = event.target?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (event.key === 'ArrowLeft') { event.preventDefault(); goReader(-1); }
         else if (event.key === 'ArrowRight') { event.preventDefault(); goReader(1); }
+        else if (event.key === 'Home') { event.preventDefault(); goReaderTo(0); }
+        else if (event.key === 'End') { event.preventDefault(); goReaderTo(Number.MAX_SAFE_INTEGER); }
       }
     };
     document.addEventListener('keydown', onKeydown);
