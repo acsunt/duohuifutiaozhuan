@@ -46,7 +46,7 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   check('主题为跟随酒馆（深色）', await page.locator('#dhft-root').evaluate((el) => el.classList.contains('stk-theme-tavern') && !el.classList.contains('stk-tavern-light')));
   check('面板初始隐藏', await page.locator('#dhft-panel').isHidden());
   const ballSvg = await page.locator('#dhft-floating-ball svg').innerHTML();
-  check('悬浮球使用新的自定义 SVG（多回复卡片+跳转箭头）', ballSvg.includes('<rect') && ballSvg.includes('M21 11h11'), ballSvg);
+  check('悬浮球使用分支样式 SVG（三个节点 + 分支连线）', (ballSvg.match(/<circle/g) || []).length === 3 && ballSvg.includes('<path') && !ballSvg.includes('<rect'), ballSvg);
 
   // 2. 点击悬浮球打开面板
   await page.locator('#dhft-floating-ball').click();
@@ -59,7 +59,7 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   // 面板尺寸：宽 ≥ 560，高显著增大，两侧留白少
   const box = await page.locator('#dhft-panel').boundingBox();
   check('面板宽度已加宽 (>=620px)', box.width >= 620, `width=${box.width}`);
-  check('面板垂直高度已增加 (>=660px)', box.height >= 660, `height=${box.height}`);
+  check('面板垂直高度再次加高 (>=780px)', box.height >= 780, `height=${box.height}`);
   check('面板比原版 420px 加宽 50%+ 且左右留白明显减少', box.width >= 420 * 1.5 && box.x <= 320, `width=${box.width} left=${box.x}`);
   await page.screenshot({ path: path.join(__dirname, 'shot-fast-dark.png') });
 
@@ -112,6 +112,30 @@ function check(name, cond, extra = '') { results.push({ name, ok: Boolean(cond),
   check('再次点击收起为 2 行', await page.evaluate(() => { const c = document.querySelector('.dhft-swipe-card[data-index="1"]'); return !c.classList.contains('expanded') && getComputedStyle(c.querySelector('.dhft-swipe-text')).webkitLineClamp === '2'; }));
   // 在扩展设置里改行数 1~5
   check('设置里有预览行数选择（1~5）', await page.locator('#dhft-settings select[data-setting="previewLines"] option').count() === 5);
+  const linesRow = await page.evaluate(() => {
+    const label = document.querySelector('#dhft-settings .dhft-lines-setting');
+    const span = label.querySelector('span');
+    const sel = label.querySelector('select');
+    const lr = label.getBoundingClientRect();
+    const sr = span.getBoundingClientRect();
+    const er = sel.getBoundingClientRect();
+    const cs = getComputedStyle(label);
+    return { dir: cs.flexDirection, labelH: lr.height, spanH: sr.height, spanW: sr.width, spanText: span.textContent, gap: er.left - sr.right, selW: er.width, selRight: er.right, rowRight: lr.right };
+  });
+  check('「预览显示行数」文字与选择框横向排列', linesRow.dir === 'row' && linesRow.spanH < 28 && linesRow.spanW > 70 && linesRow.gap >= 0 && Math.abs(linesRow.spanH - linesRow.labelH) < 30, JSON.stringify(linesRow));
+  check('选择框足够窄（<=60px）不挤压左侧文字', linesRow.selW <= 60 && linesRow.gap >= 4, JSON.stringify(linesRow));
+  // 预览卡片：编号行内显示，正文左边距贴近卡片左侧，左右不留大空白
+  const layout = await page.evaluate(() => {
+    const card = document.querySelector('.dhft-swipe-card[data-index="1"]');
+    const cr = card.getBoundingClientRect();
+    const text = card.querySelector('.dhft-swipe-text');
+    const badge = card.querySelector('.dhft-swipe-badge');
+    const br = badge.getBoundingClientRect();
+    const tr = card.querySelector('[data-expand]').getBoundingClientRect();
+    return { cardLeft: cr.left, cardRight: cr.right, badgeLeft: br.left, badgeH: br.height, padLeft: parseFloat(getComputedStyle(card).paddingLeft), textLeft: text.getBoundingClientRect().left, textRight: text.getBoundingClientRect().right, expandRight: tr.right };
+  });
+  check('编号在卡片内左侧仅几个像素（不再单独占一列）', layout.badgeLeft - layout.cardLeft <= 16 && layout.badgeH <= 20, JSON.stringify(layout));
+  check('正文左边距贴近卡片左侧且右侧留白很小', layout.textLeft - layout.cardLeft <= 16 && layout.cardRight - layout.textRight <= 24, JSON.stringify(layout));
   for (const n of [1, 3, 5]) {
     await page.locator('#dhft-settings select[data-setting="previewLines"]').selectOption(String(n));
     await page.waitForTimeout(120);

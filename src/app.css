@@ -169,7 +169,7 @@
 /* ---------- 3. 主面板：加宽、加高，减少两侧留白 ---------- */
 .stk-root > .stk-panel.dhft-panel {
   width: min(640px, calc(100vw - 24px));
-  max-height: min(880px, calc(100dvh - 32px));
+  max-height: min(940px, calc(100dvh - 16px));
   padding: 0;
   border-radius: 28px;
   border: 1px solid var(--dhft-card-border);
@@ -333,12 +333,12 @@
 /* ---------- 6. 内容区通用 ---------- */
 .dhft-tab-content {
   flex: 0 0 auto;
-  min-height: 500px;
+  min-height: 640px;
   box-sizing: border-box;
 }
 
 /* 编号页输入时高度保持稳定，避免预览出现/消失时底部栏跳动 */
-.dhft-tab-number { min-height: 460px; }
+.dhft-tab-number { min-height: 610px; }
 
 /* ---------- 7. 快速 Tab ---------- */
 .dhft-tab-fast {
@@ -499,6 +499,7 @@
   25% { transform: translateX(-2px); }
   75% { transform: translateX(2px); }
 }
+.dhft-preview-text { box-sizing: border-box; width: 100%; }
 .dhft-preview-box {
   position: relative;
   margin-top: 6px;
@@ -528,7 +529,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: min(60vh, 560px);
+  max-height: min(70vh, 660px);
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -540,16 +541,14 @@
   border-radius: 6px;
   background: var(--dhft-scrollbar);
 }
-/* 预览卡片：编号做成紧凑的左侧标签，正文多行截断（行数由 --dhft-preview-lines 控制） */
+/* 预览卡片：编号是正文开头的行内小标签，不单独占一列；正文多行截断（行数由 --dhft-preview-lines 控制） */
 .dhft-panel .dhft-swipe-card {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  display: block;
   width: 100%;
   flex-shrink: 0;
   margin: 0 !important;
-  padding: 13px 12px 13px 16px !important;
+  padding: 12px 8px 12px 14px !important;
   box-sizing: border-box;
   border: 1px solid var(--dhft-card-border) !important;
   border-radius: 16px;
@@ -577,23 +576,23 @@
   outline: 1px solid var(--dhft-active-border);
   outline-offset: -1px;
 }
-/* 编号标签：紧凑圆角小标签，不再使用占位的大圆 */
+/* 编号标签：正文行首的紧凑行内标签，只占第一行几个字符的位置，不影响后续行与左右边距 */
 .dhft-swipe-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 22px;
-  flex-shrink: 0;
-  margin-top: 0.05em;
-  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 5px 0 0;
+  padding: 0 4px;
   box-sizing: border-box;
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--dhft-badge-bg);
   color: var(--dhft-badge-text);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
+  vertical-align: 1px;
   font-variant-numeric: tabular-nums;
   transition: background 0.25s, color 0.25s;
 }
@@ -606,8 +605,10 @@
   color: var(--dhft-badge-active-text);
 }
 .dhft-swipe-text {
-  flex: 1;
+  display: block;
+  width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   font-size: 14.5px;
   line-height: 1.65;
   color: var(--dhft-text) !important;
@@ -643,13 +644,13 @@
 /* 折叠 / 展开按钮：悬在卡片右下角的小三角按钮 */
 .dhft-panel .dhft-expand-btn {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 5px;
+  bottom: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   min-width: 0 !important;
   min-height: 0 !important;
   margin: 0 !important;
@@ -674,9 +675,9 @@
   background: var(--dhft-card-hover) !important;
 }
 .dhft-panel .dhft-expand-btn:active { transform: scale(0.92); }
-/* 有展开按钮时给正文右侧留出一点位置，避免最后一行被按钮压住 */
-.dhft-swipe-card .dhft-swipe-text,
-.dhft-preview-box .dhft-preview-text { padding-right: 30px; }
+/* 只有出现展开按钮时才给正文右侧留出一点位置，避免最后一行被按钮压住 */
+.dhft-swipe-card.has-expand .dhft-swipe-text { padding-right: 24px; }
+.dhft-preview-box.has-expand .dhft-preview-text { padding-right: 30px; }
 
 /* ---------- 10. 底部栏 ---------- */
 .dhft-footer {
@@ -723,9 +724,11 @@
 
 /* ---------- 11. 设置抽屉（扩展列表） ---------- */
 .stk-settings .dhft-setting-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px;
   cursor: pointer;
   padding: 8px 10px;
   border-radius: 8px;
@@ -742,16 +745,26 @@
   accent-color: #fb7185;
   cursor: pointer;
 }
-.stk-settings .dhft-setting-label > span { flex: 1; }
+.stk-settings .dhft-setting-label > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+.stk-settings .dhft-lines-setting { justify-content: space-between; }
 .stk-settings .dhft-lines-select {
-  min-width: 84px;
+  flex: 0 0 auto;
+  width: 56px !important;
+  min-width: 0 !important;
+  max-width: 56px !important;
+  height: 28px;
   margin: 0 !important;
-  padding: 4px 8px;
+  padding: 2px 4px !important;
+  box-sizing: border-box;
   border: 1px solid var(--dhft-card-border);
   border-radius: 8px;
   background: var(--dhft-input-bg);
   color: var(--dhft-text);
-  font: inherit;
+  font-size: 13px;
   cursor: pointer;
 }
 .stk-settings .dhft-settings-hint {
@@ -764,16 +777,16 @@
 @media (max-width: 600px) {
   .stk-root > .stk-panel.dhft-panel {
     width: calc(100vw - 12px);
-    max-height: min(calc(100dvh - 16px), 900px);
+    max-height: min(calc(100dvh - 8px), 940px);
     border-radius: 22px;
   }
   .dhft-panel .stk-header.dhft-header { padding: 22px 18px 12px; }
   .dhft-tab-bar { margin: 0 16px; }
-  .dhft-tab-content { min-height: 300px; }
+  .dhft-tab-content { min-height: 66dvh; }
   .dhft-tab-fast { padding: 28px 20px 34px; gap: 22px; }
-  .dhft-tab-number { padding: 22px 18px 26px; }
+  .dhft-tab-number { padding: 22px 18px 26px; min-height: 66dvh; }
   .dhft-tab-preview {
-    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
-    max-height: min(54vh, 460px);
+    padding: 14px 10px 14px 12px;
+    max-height: min(78dvh, 720px);
   }
 }
