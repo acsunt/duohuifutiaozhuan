@@ -640,8 +640,10 @@
   background: var(--dhft-active-bg) !important;
   color: var(--dhft-tab-active-text) !important;
 }
-/* 顶部操作条里的「全文查看」靠右，高度与同排按钮一致 */
-.dhft-panel .dhft-controls .dhft-reader-open { height: 38px; margin-left: auto !important; }
+/* 编号输入 + GO 推到右侧与「全文查看」贴在一起；左侧的回到原点与进度保持靠左 */
+.dhft-panel .dhft-controls .dhft-number-jump { margin-left: auto !important; }
+.dhft-panel .dhft-controls .dhft-reader-open { height: 38px; margin-left: 0 !important; }
+.dhft-panel .dhft-controls { column-gap: 6px; }
 
 /* 全文查看（阅读器）：一页一篇完整回复，左右箭头切换 */
 .dhft-reader {

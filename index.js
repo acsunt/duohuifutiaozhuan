@@ -1069,6 +1069,16 @@
     const total = data?.swipes.length ?? 0;
     const current = data ? data.currentSwipeId + 1 : 0;
     return html('div', { class: 'dhft-controls' }, [
+      // 左侧：回到原点（图标）+ 进度 x/x
+      html('button', {
+        class: 'dhft-ctrl-btn dhft-origin-btn',
+        type: 'button',
+        'data-action': 'origin',
+        'aria-label': '回到原点',
+        title: '回到原点（跳到第 1 个回复）',
+        disabled: !data,
+        onclick: () => handleJump(0),
+      }, [html('i', { class: 'fa-solid fa-backward-fast', 'aria-hidden': 'true' })]),
       html('div', {
         class: `dhft-progress${data ? '' : ' is-empty'}`,
         'data-role': 'progress',
@@ -1079,15 +1089,7 @@
         html('span', { class: 'dhft-progress-sep', text: '/' }),
         html('span', { class: 'dhft-progress-total', text: String(total) }),
       ]),
-      html('button', {
-        class: 'dhft-ctrl-btn dhft-origin-btn',
-        type: 'button',
-        'data-action': 'origin',
-        'aria-label': '回到原点',
-        title: '回到原点（跳到第 1 个回复）',
-        disabled: !data,
-        onclick: () => handleJump(0),
-      }, [html('i', { class: 'fa-solid fa-backward-fast', 'aria-hidden': 'true' })]),
+      // 右侧：编号输入 + GO，与「全文查看」贴在一起
       html('div', { class: 'dhft-number-jump' }, [
         html('input', {
           class: `dhft-num-input${inputError ? ' error' : ''}`,

@@ -93,7 +93,18 @@ const lumOf = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126
       progressAboveCard: pr.bottom <= card.top,
     };
   });
-  check('操作条顺序：进度 → 回到原点 → 编号输入 → 全文查看', ctrl.order[0] === 'dhft-progress' && ctrl.order[1] === 'dhft-ctrl-btn' && ctrl.order[2] === 'dhft-number-jump' && ctrl.order[3] === 'dhft-pill-btn', ctrl.order.join(','));
+  check('操作条顺序：回到原点 → 进度 → 编号输入 → 全文查看', ctrl.order[0] === 'dhft-ctrl-btn' && ctrl.order[1] === 'dhft-progress' && ctrl.order[2] === 'dhft-number-jump' && ctrl.order[3] === 'dhft-pill-btn', ctrl.order.join(','));
+  const align = await page.evaluate(() => {
+    const c = document.querySelector('.dhft-controls').getBoundingClientRect();
+    const origin = document.querySelector('[data-action="origin"]').getBoundingClientRect();
+    const prog = document.querySelector('[data-role="progress"]').getBoundingClientRect();
+    const jump = document.querySelector('.dhft-number-jump').getBoundingClientRect();
+    const reader = document.querySelector('.dhft-reader-open').getBoundingClientRect();
+    const padv = parseFloat(getComputedStyle(document.querySelector('.dhft-controls')).paddingLeft);
+    return { originLeft: origin.left - c.left, originBeforeProgress: origin.right <= prog.left + 1, sameRow: Math.abs((origin.top + origin.bottom) / 2 - (prog.top + prog.bottom) / 2) < 3, progressToJump: jump.left - prog.right, jumpToReader: reader.left - jump.right, readerRight: c.right - reader.right, padv };
+  });
+  check('「回到原点」在进度 x/x 左侧且同处操作条左端', align.originBeforeProgress && align.originLeft - align.padv <= 16 && align.sameRow, JSON.stringify(align));
+  check('编号输入框 + GO 靠右并与「全文查看」贴在一起', align.progressToJump > 60 && align.jumpToReader >= 0 && align.jumpToReader <= 8 && align.readerRight <= 16, JSON.stringify(align));
   check('「回到原点」为纯图标按钮（无文字）', ctrl.originText === '' && ctrl.originIcon && ctrl.originAria === '回到原点' && Math.abs(ctrl.originW - ctrl.originH) < 2, JSON.stringify({ t: ctrl.originText, icon: ctrl.originIcon, w: ctrl.originW, h: ctrl.originH }));
   check('编号输入框水平较窄（<=90px）', ctrl.inputW <= 90, `w=${ctrl.inputW}`);
   check('跳转按钮紧邻输入框右侧（同一行）', ctrl.goRightOfInput >= 0 && ctrl.goRightOfInput <= 12 && ctrl.sameRow, JSON.stringify({ gap: ctrl.goRightOfInput, sameRow: ctrl.sameRow }));
