@@ -1,0 +1,700 @@
+@import url('./st-plugin-kit/css/kit.css');
+
+/* ============================================================
+ * 多回复跳转 — 面板样式
+ * 前缀 dhft-；主题色值通过 .stk-theme-* / .stk-tavern-light 切换
+ * ============================================================ */
+
+/* ---------- 1. 主题变量（默认深色，跟随酒馆深色时同用） ---------- */
+.stk-root.dhft-root,
+.stk-settings {
+  --dhft-panel-top: #262230;
+  --dhft-panel-bottom: #1d1a25;
+  --dhft-panel-solid: #211e29;
+  --dhft-title: #f4f1f8;
+  --dhft-text: #d6d2de;
+  --dhft-muted: #9c97a8;
+  --dhft-faint: #7b758a;
+  --dhft-card-bg: rgba(255, 255, 255, 0.06);
+  --dhft-card-border: rgba(255, 255, 255, 0.09);
+  --dhft-card-hover: rgba(255, 255, 255, 0.1);
+  --dhft-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  --dhft-input-bg: rgba(255, 255, 255, 0.07);
+  --dhft-input-border: transparent;
+  --dhft-input-focus-bg: rgba(255, 255, 255, 0.1);
+  --dhft-placeholder: #6f6a7e;
+  --dhft-tabbar-bg: rgba(255, 255, 255, 0.06);
+  --dhft-tab-hover-bg: rgba(255, 255, 255, 0.07);
+  --dhft-tab-active-bg: #35303f;
+  --dhft-tab-active-text: #ff8fa3;
+  --dhft-tab-active-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --dhft-badge-bg: rgba(255, 255, 255, 0.1);
+  --dhft-badge-text: #b9b3c6;
+  --dhft-badge-active-bg: #fb7185;
+  --dhft-badge-active-text: #ffffff;
+  --dhft-active-bg: rgba(251, 113, 133, 0.14);
+  --dhft-active-border: rgba(251, 113, 133, 0.5);
+  --dhft-active-text: #ffe3e8;
+  --dhft-jump-bg: #fb7185;
+  --dhft-jump-hover: #f43f5e;
+  --dhft-jump-text: #ffffff;
+  --dhft-go-bg: #3a3548;
+  --dhft-go-hover: #47415a;
+  --dhft-go-text: #f4f1f8;
+  --dhft-quote: rgba(253, 164, 175, 0.45);
+  --dhft-footer-bg: rgba(255, 255, 255, 0.03);
+  --dhft-footer-border: rgba(255, 255, 255, 0.08);
+  --dhft-dot-idle: #4b4658;
+  --dhft-dot-alive: #fb7185;
+  --dhft-scrollbar: #4b4658;
+  --dhft-backdrop: rgba(14, 11, 20, 0.55);
+  --dhft-input-ring: 0 0 0 4px rgba(251, 113, 133, 0.18);
+}
+
+/* 跟随酒馆且酒馆是浅色主题 */
+.stk-root.dhft-root.stk-theme-tavern.stk-tavern-light,
+.stk-settings.stk-theme-tavern.stk-tavern-light {
+  --dhft-panel-top: #fffbfc;
+  --dhft-panel-bottom: #f6f1f7;
+  --dhft-panel-solid: #fcf8fa;
+  --dhft-title: #2e2836;
+  --dhft-text: #4c4556;
+  --dhft-muted: #7d7689;
+  --dhft-faint: #a7a0b4;
+  --dhft-card-bg: rgba(255, 255, 255, 0.78);
+  --dhft-card-border: rgba(251, 207, 215, 0.65);
+  --dhft-card-hover: #ffffff;
+  --dhft-card-shadow: 0 3px 12px rgba(180, 140, 160, 0.12);
+  --dhft-input-bg: rgba(255, 255, 255, 0.85);
+  --dhft-input-border: rgba(226, 200, 214, 0.7);
+  --dhft-input-focus-bg: #ffffff;
+  --dhft-placeholder: #c3bccb;
+  --dhft-tabbar-bg: rgba(148, 163, 184, 0.14);
+  --dhft-tab-hover-bg: rgba(255, 255, 255, 0.55);
+  --dhft-tab-active-bg: #ffffff;
+  --dhft-tab-active-text: #f43f5e;
+  --dhft-tab-active-shadow: 0 2px 8px rgba(160, 120, 140, 0.16);
+  --dhft-badge-bg: #e9e3ef;
+  --dhft-badge-text: #6f6880;
+  --dhft-badge-active-bg: #fb7185;
+  --dhft-badge-active-text: #ffffff;
+  --dhft-active-bg: rgba(255, 241, 242, 0.92);
+  --dhft-active-border: #fecdd3;
+  --dhft-active-text: #881337;
+  --dhft-jump-bg: #fb7185;
+  --dhft-jump-hover: #f43f5e;
+  --dhft-jump-text: #ffffff;
+  --dhft-go-bg: #3b3747;
+  --dhft-go-hover: #262230;
+  --dhft-go-text: #ffffff;
+  --dhft-quote: rgba(253, 164, 175, 0.55);
+  --dhft-footer-bg: rgba(255, 255, 255, 0.45);
+  --dhft-footer-border: rgba(251, 207, 215, 0.5);
+  --dhft-dot-idle: #d6d0de;
+  --dhft-dot-alive: #fb7185;
+  --dhft-scrollbar: #cfc8d8;
+  --dhft-backdrop: rgba(40, 30, 45, 0.32);
+  --dhft-input-ring: 0 0 0 4px rgba(251, 113, 133, 0.14);
+}
+
+/* 强制深色（不依赖酒馆变量） */
+.stk-root.dhft-root.stk-theme-dark,
+.stk-settings.stk-theme-dark {
+  --dhft-panel-top: #262230;
+  --dhft-panel-bottom: #1d1a25;
+  --dhft-panel-solid: #211e29;
+}
+
+/* 强制浅色 */
+.stk-root.dhft-root.stk-theme-light,
+.stk-settings.stk-theme-light {
+  --dhft-panel-top: #fffbfc;
+  --dhft-panel-bottom: #f6f1f7;
+  --dhft-panel-solid: #fcf8fa;
+  --dhft-title: #2e2836;
+  --dhft-text: #4c4556;
+  --dhft-muted: #7d7689;
+  --dhft-faint: #a7a0b4;
+  --dhft-card-bg: rgba(255, 255, 255, 0.78);
+  --dhft-card-border: rgba(251, 207, 215, 0.65);
+  --dhft-card-hover: #ffffff;
+  --dhft-card-shadow: 0 3px 12px rgba(180, 140, 160, 0.12);
+  --dhft-input-bg: rgba(255, 255, 255, 0.85);
+  --dhft-input-border: rgba(226, 200, 214, 0.7);
+  --dhft-input-focus-bg: #ffffff;
+  --dhft-placeholder: #c3bccb;
+  --dhft-tabbar-bg: rgba(148, 163, 184, 0.14);
+  --dhft-tab-hover-bg: rgba(255, 255, 255, 0.55);
+  --dhft-tab-active-bg: #ffffff;
+  --dhft-tab-active-text: #f43f5e;
+  --dhft-tab-active-shadow: 0 2px 8px rgba(160, 120, 140, 0.16);
+  --dhft-badge-bg: #e9e3ef;
+  --dhft-badge-text: #6f6880;
+  --dhft-active-bg: rgba(255, 241, 242, 0.92);
+  --dhft-active-border: #fecdd3;
+  --dhft-active-text: #881337;
+  --dhft-jump-bg: #fb7185;
+  --dhft-jump-hover: #f43f5e;
+  --dhft-jump-text: #ffffff;
+  --dhft-go-bg: #3b3747;
+  --dhft-go-hover: #262230;
+  --dhft-go-text: #ffffff;
+  --dhft-quote: rgba(253, 164, 175, 0.55);
+  --dhft-footer-bg: rgba(255, 255, 255, 0.45);
+  --dhft-footer-border: rgba(251, 207, 215, 0.5);
+  --dhft-dot-idle: #d6d0de;
+  --dhft-dot-alive: #fb7185;
+  --dhft-scrollbar: #cfc8d8;
+  --dhft-backdrop: rgba(40, 30, 45, 0.32);
+  --dhft-input-ring: 0 0 0 4px rgba(251, 113, 133, 0.14);
+}
+
+/* ---------- 2. 遮罩（挂在 .stk-root 内，点击空白关闭） ---------- */
+.stk-root > .dhft-backdrop {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: var(--dhft-backdrop) !important;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  animation: dhft-fade-in 0.2s ease;
+}
+.stk-root > .dhft-backdrop[hidden] { display: none !important; }
+
+@keyframes dhft-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- 3. 主面板：加宽、加高，减少两侧留白 ---------- */
+.stk-root > .stk-panel.dhft-panel {
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(880px, calc(100dvh - 32px));
+  padding: 0;
+  border-radius: 28px;
+  border: 1px solid var(--dhft-card-border);
+  background: linear-gradient(170deg, var(--dhft-panel-top), var(--dhft-panel-bottom)) !important;
+  background-color: var(--dhft-panel-solid) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38);
+  color: var(--dhft-text) !important;
+  animation: dhft-pop-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+.stk-root > .stk-panel.dhft-panel::before {
+  background: var(--dhft-panel-solid) !important;
+  opacity: 0;
+}
+@keyframes dhft-pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.dhft-deco-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: linear-gradient(to right, #fda4af, #f0abfc, #a5b4fc);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* ---------- 4. 头部 ---------- */
+.dhft-panel .stk-header.dhft-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 26px 24px 14px;
+}
+.dhft-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--dhft-title) !important;
+  line-height: 1.3;
+}
+.dhft-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dhft-panel .dhft-header .stk-icon-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-width: 36px !important;
+  height: 36px;
+  min-height: 36px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50%;
+  border: 1px solid var(--dhft-card-border) !important;
+  background: var(--dhft-card-bg) !important;
+  color: var(--dhft-muted) !important;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: none;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.15s;
+}
+.dhft-panel .dhft-header .stk-icon-button:hover,
+.dhft-panel .dhft-header .stk-icon-button:focus-visible {
+  background: var(--dhft-tab-hover-bg) !important;
+  color: var(--dhft-tab-active-text) !important;
+  border-color: var(--dhft-active-border) !important;
+}
+.dhft-panel .dhft-header .stk-icon-button:active { transform: scale(0.92); }
+.dhft-panel .dhft-header .stk-icon-button.is-active {
+  background: var(--dhft-active-bg) !important;
+  border-color: var(--dhft-active-border) !important;
+  color: var(--dhft-tab-active-text) !important;
+}
+.dhft-panel .dhft-header .stk-close-button > span {
+  font-size: 22px;
+  line-height: 1;
+  margin-top: -2px;
+}
+
+/* 主题下拉菜单（套件 .stk-menu 的配色映射到当前主题） */
+.dhft-panel .stk-menu {
+  top: calc(100% + 8px);
+  min-width: 140px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--dhft-card-border);
+  background: var(--dhft-panel-top);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+}
+.dhft-panel .stk-menu-item {
+  min-height: 36px;
+  border-radius: 9px;
+  color: var(--dhft-text) !important;
+  font-size: 14px;
+}
+.dhft-panel .stk-menu-item:hover,
+.dhft-panel .stk-menu-item:focus-visible {
+  background: var(--dhft-card-hover) !important;
+  border-color: transparent !important;
+}
+.dhft-panel .stk-menu-item.is-active {
+  background: var(--dhft-active-bg) !important;
+  border-color: var(--dhft-active-border) !important;
+  color: var(--dhft-tab-active-text) !important;
+}
+
+/* ---------- 5. Tab 胶囊条 ---------- */
+.dhft-tab-bar {
+  display: flex;
+  gap: 8px;
+  margin: 0 24px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--dhft-tabbar-bg);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+}
+.dhft-panel .dhft-tab-btn {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 !important;
+  padding: 11px 14px !important;
+  border: none !important;
+  border-radius: 13px;
+  background: transparent !important;
+  color: var(--dhft-muted) !important;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+.dhft-panel .dhft-tab-btn:hover {
+  background: var(--dhft-tab-hover-bg) !important;
+  color: var(--dhft-text) !important;
+}
+.dhft-panel .dhft-tab-btn.active {
+  background: var(--dhft-tab-active-bg) !important;
+  color: var(--dhft-tab-active-text) !important;
+  box-shadow: var(--dhft-tab-active-shadow) !important;
+}
+.dhft-tab-icon { font-size: 13px; opacity: 0.85; }
+
+/* ---------- 6. 内容区通用 ---------- */
+.dhft-tab-content {
+  flex: 0 0 auto;
+  min-height: 500px;
+  box-sizing: border-box;
+}
+
+/* 编号页输入时高度保持稳定，避免预览出现/消失时底部栏跳动 */
+.dhft-tab-number { min-height: 460px; }
+
+/* ---------- 7. 快速 Tab ---------- */
+.dhft-tab-fast {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  padding: 40px 24px 48px;
+}
+.dhft-info-card {
+  width: 100%;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--dhft-card-bg);
+  border: 1px solid var(--dhft-card-border);
+  box-shadow: var(--dhft-card-shadow);
+  text-align: center;
+  box-sizing: border-box;
+}
+.dhft-info-text {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--dhft-text) !important;
+}
+.dhft-info-num {
+  font-weight: 700;
+  color: var(--dhft-title);
+  font-size: 1.1em;
+}
+.dhft-info-num.hot {
+  color: #fb7185;
+  font-size: 1.35em;
+}
+.dhft-hint-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dhft-muted) !important;
+}
+.dhft-mt-1 { margin-top: 6px; }
+.dhft-hint-text.dhft-empty { padding: 48px 0; text-align: center; }
+.dhft-panel .dhft-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 !important;
+  padding: 18px 20px !important;
+  border: none !important;
+  border-radius: 18px;
+  background: var(--dhft-jump-bg) !important;
+  color: var(--dhft-jump-text) !important;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: 0 8px 24px rgba(251, 113, 133, 0.32) !important;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
+}
+.dhft-panel .dhft-jump-btn:hover:not(:disabled) {
+  background: var(--dhft-jump-hover) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(251, 113, 133, 0.42) !important;
+}
+.dhft-panel .dhft-jump-btn:active:not(:disabled) { transform: scale(0.98); }
+.dhft-panel .dhft-jump-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none !important;
+}
+.dhft-panel .dhft-jump-btn i { transition: transform 0.2s; }
+.dhft-panel .dhft-jump-btn:hover:not(:disabled) i { transform: translateX(-4px); }
+
+/* ---------- 8. 编号 Tab ---------- */
+.dhft-tab-number {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px 24px 32px;
+}
+.dhft-input-label {
+  margin: 0 0 0 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--dhft-muted) !important;
+}
+.dhft-input-row {
+  display: flex;
+  gap: 12px;
+}
+.dhft-panel .dhft-num-input {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  margin: 0 !important;
+  padding: 15px 18px !important;
+  box-sizing: border-box;
+  border: 2px solid var(--dhft-input-border) !important;
+  border-radius: 16px;
+  background: var(--dhft-input-bg) !important;
+  color: var(--dhft-title) !important;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  outline: none;
+  box-shadow: none !important;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.dhft-panel .dhft-num-input::placeholder { color: var(--dhft-placeholder) !important; opacity: 1; }
+.dhft-panel .dhft-num-input:focus {
+  border-color: #fda4af !important;
+  background: var(--dhft-input-focus-bg) !important;
+  box-shadow: var(--dhft-input-ring) !important;
+}
+.dhft-panel .dhft-num-input.error {
+  border-color: #f87171 !important;
+  background: rgba(248, 113, 113, 0.12) !important;
+}
+.dhft-panel .dhft-go-btn {
+  flex-shrink: 0;
+  margin: 0 !important;
+  padding: 15px 30px !important;
+  border: none !important;
+  border-radius: 16px;
+  background: var(--dhft-go-bg) !important;
+  color: var(--dhft-go-text) !important;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18) !important;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+.dhft-panel .dhft-go-btn:hover { background: var(--dhft-go-hover) !important; }
+.dhft-panel .dhft-go-btn:active { transform: scale(0.96); }
+.dhft-error-container {
+  height: 18px;
+  margin-top: -10px;
+}
+.dhft-error-text {
+  margin: 0 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #fb7185 !important;
+  animation: dhft-shake 0.3s ease-in-out;
+}
+@keyframes dhft-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+.dhft-preview-box {
+  position: relative;
+  margin-top: 6px;
+  padding: 20px 22px 20px 24px;
+  border: 1px solid var(--dhft-card-border);
+  border-radius: 18px;
+  background: var(--dhft-card-bg);
+  color: var(--dhft-text) !important;
+  font-size: 15px;
+  line-height: 1.65;
+  box-sizing: border-box;
+  word-break: break-word;
+}
+.dhft-quote-mark {
+  position: absolute;
+  top: -6px;
+  left: 6px;
+  font-family: serif;
+  font-size: 34px;
+  line-height: 1;
+  color: var(--dhft-quote);
+  pointer-events: none;
+}
+
+/* ---------- 9. 预览 Tab ---------- */
+.dhft-tab-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 24px;
+}
+.dhft-tab-preview::-webkit-scrollbar { width: 6px; }
+.dhft-tab-preview::-webkit-scrollbar-thumb {
+  border-radius: 6px;
+  background: var(--dhft-scrollbar);
+}
+.dhft-panel .dhft-swipe-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  flex-shrink: 0;
+  margin: 0 !important;
+  padding: 16px 18px !important;
+  box-sizing: border-box;
+  border: 1px solid var(--dhft-card-border) !important;
+  border-radius: 18px;
+  background: var(--dhft-card-bg) !important;
+  color: var(--dhft-text) !important;
+  font-family: inherit;
+  text-align: left;
+  text-transform: none;
+  line-height: 1.5;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+.dhft-panel .dhft-swipe-card:hover {
+  border-color: var(--dhft-active-border) !important;
+  background: var(--dhft-card-hover) !important;
+  box-shadow: var(--dhft-card-shadow) !important;
+}
+.dhft-panel .dhft-swipe-card:active { transform: scale(0.99); }
+.dhft-panel .dhft-swipe-card.active {
+  border-color: var(--dhft-active-border) !important;
+  background: var(--dhft-active-bg) !important;
+}
+.dhft-swipe-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--dhft-badge-bg);
+  color: var(--dhft-badge-text);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.25s, color 0.25s;
+}
+.dhft-panel .dhft-swipe-card:hover .dhft-swipe-badge {
+  background: rgba(251, 113, 133, 0.22);
+  color: #fb7185;
+}
+.dhft-swipe-badge.active {
+  background: var(--dhft-badge-active-bg);
+  color: var(--dhft-badge-active-text);
+  box-shadow: 0 3px 8px rgba(251, 113, 133, 0.4);
+}
+.dhft-swipe-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--dhft-text) !important;
+  word-break: break-word;
+  transition: color 0.2s;
+}
+.dhft-swipe-text.active {
+  font-weight: 500;
+  color: var(--dhft-active-text) !important;
+}
+
+/* ---------- 10. 底部栏 ---------- */
+.dhft-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 13px 20px;
+  border-top: 1px solid var(--dhft-footer-border);
+  background: var(--dhft-footer-bg);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dhft-faint) !important;
+}
+.dhft-pulse-ring {
+  position: relative;
+  display: flex;
+  width: 10px;
+  height: 10px;
+}
+.dhft-footer-dot {
+  position: relative;
+  display: inline-flex;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dhft-dot-idle);
+}
+.dhft-footer-dot.alive { background: var(--dhft-dot-alive); }
+.dhft-footer-dot.alive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--dhft-dot-alive);
+  animation: dhft-pulse 2s infinite;
+  z-index: -1;
+}
+@keyframes dhft-pulse {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+
+/* ---------- 11. 设置抽屉（扩展列表） ---------- */
+.stk-settings .dhft-setting-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--dhft-card-border);
+  background: var(--dhft-card-bg);
+  color: var(--dhft-text);
+  font-size: 14px;
+}
+.stk-settings .dhft-setting-label:hover { background: var(--dhft-card-hover); }
+.stk-settings .dhft-setting-label input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0 !important;
+  accent-color: #fb7185;
+  cursor: pointer;
+}
+.stk-settings .dhft-setting-label > span { flex: 1; }
+.stk-settings .dhft-settings-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dhft-faint);
+}
+
+/* ---------- 12. 移动端 ---------- */
+@media (max-width: 600px) {
+  .stk-root > .stk-panel.dhft-panel {
+    width: calc(100vw - 12px);
+    max-height: min(calc(100dvh - 16px), 900px);
+    border-radius: 22px;
+  }
+  .dhft-panel .stk-header.dhft-header { padding: 22px 18px 12px; }
+  .dhft-tab-bar { margin: 0 16px; }
+  .dhft-tab-content { min-height: 300px; }
+  .dhft-tab-fast { padding: 28px 20px 34px; gap: 22px; }
+  .dhft-tab-number { padding: 22px 18px 26px; }
+  .dhft-tab-preview {
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    max-height: min(54vh, 460px);
+  }
+}

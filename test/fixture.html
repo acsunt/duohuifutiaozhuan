@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ST fixture</title>
+<link rel="stylesheet" href="https://testingcf.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css">
+<style>
+  :root { --SmartThemeBodyColor: rgb(238,238,238); --SmartThemeQuoteColor: rgb(170,170,170); --SmartThemeBorderColor: rgba(255,255,255,.2); --SmartThemeEmColor: rgb(126,182,255); --SmartThemeBlurTintColor: rgb(34,34,34); }
+  body { background: #1e1e22; color: #eee; margin: 0; font-family: sans-serif; }
+  body.light { --SmartThemeBodyColor: rgb(36,34,38); --SmartThemeQuoteColor: rgb(102,96,106); --SmartThemeBorderColor: rgba(0,0,0,.18); --SmartThemeEmColor: rgb(47,111,222); --SmartThemeBlurTintColor: rgb(244,243,240); background: #f4f3f1; color: #242226; }
+  /* 模拟酒馆全局按钮样式，检验面板内按钮不被染色 */
+  button { background: #444; color: #ccc; border: 1px solid #666; text-transform: uppercase; padding: 10px 14px; margin: 4px; }
+  input { background: #333; color: #ddd; border: 1px solid #555; }
+</style>
+</head>
+<body>
+  <div id="extensions_settings2"></div>
+  <div id="extensionsMenu"></div>
+  <textarea id="send_textarea"></textarea>
+  <script>
+    // ---- 模拟 SillyTavern 上下文 ----
+    window.__calls = [];
+    const chat = [
+      { is_user: true, mes: 'hello', swipes: [] },
+      {
+        is_user: false, name: 'AI', mes: 'reply one', swipe_id: 0,
+        swipes: ['reply one <b>bold</b>', 'reply two 第二个回复', 'reply three 第三个回复', 'reply four 第四个回复'],
+        swipe_info: [0,1,2,3].map(i => ({ send_date: 'd'+i, extra: { idx: i } })),
+        extra: { idx: 0 },
+      },
+      { is_user: true, mes: 'next question', swipes: [] },
+      { is_user: false, name: 'AI', mes: 'single reply', swipe_id: 0, swipes: ['single reply'], swipe_info: [{ extra: {} }], extra: {} },
+    ];
+    const ctx = {
+      chat,
+      getCurrentChatId: () => 'chat-1',
+      eventTypes: { MESSAGE_SWIPED: 'message_swiped', MESSAGE_UPDATED: 'message_updated', CHAT_CHANGED: 'chat_id_changed' },
+      eventSource: { on(n, fn) { (this.l = this.l || {})[n] = (this.l[n] || []).concat(fn); }, removeListener(n, fn) { this.l[n] = (this.l[n] || []).filter(f => f !== fn); }, emit(n, a) { return Promise.all((this.l?.[n] || []).map(f => f(a))); } },
+      swipe: {
+        state: () => 'none',
+        isAllowed: () => true,
+        async to(ev, dir, opts) {
+          window.__calls.push({ fn: 'swipe.to', dir, opts });
+          const m = chat[opts.forceMesId];
+          m.swipe_id = opts.forceSwipeId;
+          m.mes = m.swipes[opts.forceSwipeId];
+          m.extra = JSON.parse(JSON.stringify(m.swipe_info[opts.forceSwipeId].extra));
+          await ctx.eventSource.emit('message_swiped', opts.forceMesId);
+        },
+      },
+      isGenerating: () => window.__generating === true,
+      updateMessageBlock(id, m) { window.__calls.push({ fn: 'updateMessageBlock', id, swipe_id: m.swipe_id, mes: m.mes }); },
+      async saveChat() { window.__calls.push({ fn: 'saveChat' }); },
+    };
+    window.SillyTavern = { getContext: () => ctx };
+    window.toastr = { info: (t) => window.__calls.push({ fn: 'toastr.info', t }), warning: (t) => window.__calls.push({ fn: 'toastr.warning', t }) };
+
+    // ---- 依次加载套件模块与插件 ----
+    const files = [
+      'st-plugin-kit/js/dom.js', 'st-plugin-kit/js/theme.js', 'st-plugin-kit/js/overlay.js',
+      'st-plugin-kit/js/floating-ball.js', 'st-plugin-kit/js/wand.js', 'st-plugin-kit/js/settings-drawer.js',
+      'st-plugin-kit/js/history.js', 'index.js',
+    ];
+    (async () => {
+      for (const f of files) {
+        await new Promise((res, rej) => {
+          const s = document.createElement('script');
+          s.src = '/' + f; s.onload = res; s.onerror = () => rej(new Error('load fail ' + f));
+          document.head.append(s);
+        });
+      }
+      window.__loaded = true;
+    })();
+  </script>
+</body>
+</html>
